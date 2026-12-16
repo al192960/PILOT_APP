@@ -2,11 +2,16 @@ from copy import copy
 from datetime import datetime
 from pathlib import Path
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from database import conectar
+from database import (
+    conectar,
+    obtener_configuracion,
+    obtener_transferencias,
+    CLAVES_TRANSFERENCIA
+)
 
 
 # ==================================================
@@ -294,6 +299,8 @@ def generar_packing_desde_plantilla(
                 valor = fila[campo]
                 celda.value = "" if valor is None else valor
 
+        agregar_hoja_transfer(wb, registros)
+
         wb.save(ruta_salida)
 
     finally:
@@ -303,8 +310,10 @@ def generar_packing_desde_plantilla(
 
 
 # ==================================================
-# 2) EXCEL DE QR ESCANEADOS (solo informativo)
+# 2) HOJA TRANSFER (dentro del mismo Excel)
 # ==================================================
+
+NOMBRE_HOJA_TRANSFER = "TRANSFER"
 
 FUENTE = "Arial"
 COLOR_ENCABEZADO = "1F4E78"
@@ -316,37 +325,94 @@ BORDE = Border(
     bottom=Side(style="thin", color="BFBFBF"),
 )
 
-ENCABEZADOS_ESCANEOS = [
-    "PALLET ID",
-    "STATUS",
-    "CREATED AT",
-    "PRINTED AT",
-    "DESTINATION",
-    "EMPLOYEE ID",
-    "EMPLOYEE NAME",
-    "PACKAGING",
-    "WEIGHT (LB)",
-    "LINE",
-    "MATERIAL",
-    "DESCRIPTION",
-    "QUANTITY",
-    "WORK ORDER",
-    "QR DATA",
+# El primer Batch es el de origen y el segundo el de destino.
+COLUMNAS_TRANSFER = [
+    ("Line", 8),
+    ("Material", 22),
+    ("Ma.", 10),
+    ("OK", 8),
+    ("Qty", 12),
+    ("SLoc", 12),
+    ("Plnt", 12),
+    ("SLoc Transfer", 16),
+    ("Batch", 14),
+    ("Batch", 14),
 ]
 
 
-def generar_excel_escaneos(ruta_destino, registros=None):
+class BatchNoConfigurado(ValueError):
 
-    if registros is None:
-        registros = obtener_escaneos()
+    """Hay tarimas con destinos que no tienen batch asignado."""
 
-    wb = Workbook()
-    hoja = wb.active
-    hoja.title = "SCANS"
+    def __init__(self, destinos):
 
-    hoja.append(ENCABEZADOS_ESCANEOS)
+        self.destinos = sorted(destinos)
 
-    for col in range(1, len(ENCABEZADOS_ESCANEOS) + 1):
+        super().__init__(
+            "No batch configured for: " + ", ".join(self.destinos)
+        )
+
+
+def agregar_hoja_transfer(wb, registros):
+
+    """Una fila por material; el batch depende del destino."""
+
+    filas = [
+        f for f in _a_diccionarios(registros)
+        if f["material"] is not None
+    ]
+
+    destinos = {
+        codigo: (sloc, batch)
+        for codigo, sloc, batch, _ in obtener_transferencias()
+    }
+
+    sin_batch = {
+        f["destination"] for f in filas
+        if not destinos.get(f["destination"], ("", ""))[1]
+    }
+
+    if sin_batch:
+        raise BatchNoConfigurado(sin_batch)
+
+    ma, ok, sloc, plnt, batch_origen = (
+        obtener_configuracion(clave) or ""
+        for clave in CLAVES_TRANSFERENCIA
+    )
+
+    hoja = wb.create_sheet(NOMBRE_HOJA_TRANSFER)
+
+    hoja.append([titulo for titulo, _ in COLUMNAS_TRANSFER])
+
+    for numero, fila in enumerate(filas, start=1):
+
+        sloc_transfer, batch = destinos[fila["destination"]]
+
+        hoja.append([
+            numero,
+            fila["material"],
+            ma,
+            ok,
+            fila["quantity"],
+            sloc,
+            plnt,
+            sloc_transfer,
+            batch_origen,
+            batch,
+        ])
+
+    for fila_hoja in hoja.iter_rows():
+
+        for celda in fila_hoja:
+
+            celda.font = Font(name=FUENTE, size=10)
+            celda.border = BORDE
+
+            # Texto: conserva ceros a la izquierda (ej. 0001)
+            if isinstance(celda.value, str):
+                celda.number_format = "@"
+
+    for col, (_, ancho) in enumerate(COLUMNAS_TRANSFER, start=1):
 
         celda = hoja.cell(row=1, column=col)
         celda.font = Font(name=FUENTE, bold=True, color="FFFFFF")
@@ -354,75 +420,32 @@ def generar_excel_escaneos(ruta_destino, registros=None):
         celda.alignment = Alignment(
             horizontal="center", vertical="center"
         )
-        celda.border = BORDE
 
-    for registro in registros:
-        hoja.append(["" if v is None else v for v in registro])
-
-    total_filas = hoja.max_row
-
-    for fila in hoja.iter_rows(min_row=2, max_row=total_filas):
-        for celda in fila:
-            celda.font = Font(name=FUENTE, size=10)
-            celda.border = BORDE
-
-    for col in range(1, len(ENCABEZADOS_ESCANEOS) + 1):
-
-        letra = get_column_letter(col)
-        mayor = max(
-            len(str(c.value)) if c.value is not None else 0
-            for c in hoja[letra]
-        )
-        hoja.column_dimensions[letra].width = min(max(mayor + 3, 12), 60)
+        hoja.column_dimensions[get_column_letter(col)].width = ancho
 
     hoja.freeze_panes = "A2"
-    hoja.auto_filter.ref = hoja.dimensions
 
-    fila_total = total_filas + 2
-    hoja.cell(row=fila_total, column=1, value="TOTAL LINES").font = Font(
-        name=FUENTE, bold=True
-    )
-    hoja.cell(
-        row=fila_total,
-        column=2,
-        value=f"=COUNTA(A2:A{total_filas})"
-    ).font = Font(name=FUENTE, bold=True)
-
-    # Solo lectura (sin contraseña: se puede quitar desde Excel)
-    hoja.protection.sheet = True
-    hoja.protection.autoFilter = False
-    hoja.protection.sort = False
-
-    wb.save(ruta_destino)
-    return ruta_destino
+    return hoja
 
 
 # ==================================================
-# 3) GENERAR LOS DOS ARCHIVOS
+# 3) GENERAR EL ARCHIVO
 # ==================================================
 
-def generar_ambos_excel(
+def generar_excel_packing(
     carpeta,
     pallet_ids=None,
     ruta_plantilla=None,
     usuario=None
 ):
 
-    carpeta = Path(carpeta)
+    """Un solo Excel: tu plantilla llena + la hoja TRANSFER."""
+
     sello = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    ruta_packing = carpeta / f"packing_list_{sello}.xlsx"
-    ruta_escaneos = carpeta / f"scanned_qr_{sello}.xlsx"
-
-    registros = obtener_escaneos(pallet_ids)
-
-    generar_packing_desde_plantilla(
+    return generar_packing_desde_plantilla(
         ruta_plantilla or PLANTILLA_PACKING,
-        ruta_packing,
-        registros,
+        Path(carpeta) / f"packing_list_{sello}.xlsx",
+        obtener_escaneos(pallet_ids),
         usuario
     )
-
-    generar_excel_escaneos(ruta_escaneos, registros)
-
-    return ruta_packing, ruta_escaneos

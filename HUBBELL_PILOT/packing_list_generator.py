@@ -6,7 +6,8 @@ from pathlib import Path
 
 from database import conectar
 from excel_exporter import (
-    generar_ambos_excel,
+    generar_excel_packing,
+    BatchNoConfigurado,
     PLANTILLA_PACKING
 )
 from translations import tr
@@ -33,7 +34,7 @@ TEXTOS = {
         "work_order": "Work order",
         "remove_selected": "Remove selected",
         "clear_all": "Clear all",
-        "generate_excel": "Generate Excel files",
+        "generate_excel": "Generate Excel file",
         "pallets_scanned": "Pallets scanned: {n}",
         "qr_not_recognized": "QR not recognized: {code}",
         "already_scanned": "Already scanned: {pid}",
@@ -48,7 +49,12 @@ TEXTOS = {
         "select_template": "Select the packing list template",
         "select_folder": "Select destination folder",
         "export_error_title": "Export error",
-        "cannot_write": "Cannot write the files. Close them in Excel and try again.",
+        "cannot_write": "Cannot write the file. Close it in Excel and try again.",
+        "no_batch": (
+            "No batch is configured for: {destinations}.\n"
+            "An administrator can add it in "
+            "Administration > Transfers."
+        ),
         "export_done_title": "Export completed",
         "leave_title": "Leave",
         "leave_message": (
@@ -76,7 +82,7 @@ TEXTOS = {
         "work_order": "Orden de trabajo",
         "remove_selected": "Quitar seleccionada",
         "clear_all": "Limpiar todo",
-        "generate_excel": "Generar archivos Excel",
+        "generate_excel": "Generar archivo Excel",
         "pallets_scanned": "Tarimas escaneadas: {n}",
         "qr_not_recognized": "QR no reconocido: {code}",
         "already_scanned": "Ya fue escaneada: {pid}",
@@ -91,7 +97,12 @@ TEXTOS = {
         "select_template": "Selecciona la plantilla del packing list",
         "select_folder": "Selecciona la carpeta de destino",
         "export_error_title": "Error al exportar",
-        "cannot_write": "No se pueden escribir los archivos. Ciérralos en Excel e inténtalo de nuevo.",
+        "cannot_write": "No se puede escribir el archivo. Ciérralo en Excel e inténtalo de nuevo.",
+        "no_batch": (
+            "No hay batch configurado para: {destinations}.\n"
+            "Un administrador puede agregarlo en "
+            "Administración > Transferencias."
+        ),
         "export_done_title": "Exportación completada",
         "leave_title": "Salir",
         "leave_message": (
@@ -107,7 +118,7 @@ class PackingListGenerator:
     """
     Ventana para escanear muchos QR de tarimas (con lector USB que
     escribe como teclado + Enter), mostrarlos en pantalla, guardarlos
-    temporalmente en memoria y al final generar los Excel.
+    temporalmente en memoria y al final generar el Excel.
     """
 
     def __init__(
@@ -729,7 +740,7 @@ class PackingListGenerator:
 
         try:
 
-            packing, escaneos = generar_ambos_excel(
+            packing = generar_excel_packing(
                 carpeta,
                 self.ids_escaneados(),
                 ruta_plantilla,
@@ -744,6 +755,17 @@ class PackingListGenerator:
             )
             return
 
+        except BatchNoConfigurado as error:
+
+            messagebox.showerror(
+                self.t("export_error_title"),
+                self.t(
+                    "no_batch",
+                    destinations=", ".join(error.destinos)
+                )
+            )
+            return
+
         except Exception as error:
 
             messagebox.showerror(self.t("export_error_title"), str(error))
@@ -751,7 +773,7 @@ class PackingListGenerator:
 
         messagebox.showinfo(
             self.t("export_done_title"),
-            f"{packing}\n{escaneos}"
+            str(packing)
         )
 
         self.entrada_scan.focus_set()

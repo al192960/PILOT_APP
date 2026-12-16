@@ -573,6 +573,180 @@ def desactivar_material(
 
 
 # ==================================================
+# TRANSFERENCIAS (hoja TRANSFER del packing list)
+# ==================================================
+
+# Valores iniciales. Solo se usan la primera vez; después se
+# administran desde Administración > Transferencias.
+TRANSFERENCIAS_INICIALES = [
+    ("CENT", "DOCK"),
+    ("LEED", "DOK1"),
+    ("AIKN", "DOK2"),
+    ("TRIN", "DOK3")
+]
+
+# Valores iguales para todas las líneas de la hoja TRANSFER.
+CLAVES_TRANSFERENCIA = (
+    "transfer_ma",
+    "transfer_ok",
+    "transfer_sloc",
+    "transfer_plnt",
+    "transfer_batch_origin"
+)
+
+
+def _asegurar_transferencias(conexion):
+
+    """Crea la tabla si falta (bases de datos ya existentes)."""
+
+    existe = conexion.execute("""
+        SELECT 1
+        FROM sqlite_master
+        WHERE type = 'table'
+          AND name = 'destination_transfers'
+    """).fetchone()
+
+    if existe is not None:
+        return
+
+    conexion.execute("""
+        CREATE TABLE IF NOT EXISTS destination_transfers (
+
+            destination_id INTEGER PRIMARY KEY,
+
+            sloc_transfer TEXT NOT NULL DEFAULT '',
+
+            batch TEXT NOT NULL DEFAULT '',
+
+            FOREIGN KEY(destination_id)
+                REFERENCES destinations(id)
+                ON DELETE CASCADE
+
+        )
+    """)
+
+    for codigo, batch in TRANSFERENCIAS_INICIALES:
+
+        conexion.execute("""
+            INSERT OR IGNORE INTO destination_transfers (
+                destination_id,
+                batch
+            )
+            SELECT id, ?
+            FROM destinations
+            WHERE code = ?
+        """, (
+            batch,
+            codigo
+        ))
+
+    conexion.commit()
+
+
+def obtener_transferencias():
+
+    """Lista de (destino, sloc_transfer, batch, activo)."""
+
+    conexion = conectar()
+
+    try:
+
+        _asegurar_transferencias(conexion)
+
+        return conexion.execute("""
+            SELECT
+                d.code,
+                COALESCE(t.sloc_transfer, ''),
+                COALESCE(t.batch, ''),
+                d.active
+            FROM destinations d
+            LEFT JOIN destination_transfers t
+                ON t.destination_id = d.id
+            ORDER BY d.code
+        """).fetchall()
+
+    finally:
+
+        conexion.close()
+
+
+def guardar_transferencia(
+    codigo,
+    sloc_transfer,
+    batch
+):
+
+    """Agrega el destino si no existe, o actualiza sus valores."""
+
+    codigo = str(codigo).strip().upper()
+    sloc_transfer = str(sloc_transfer).strip().upper()
+    batch = str(batch).strip().upper()
+
+    if not codigo or not batch:
+
+        raise ValueError(
+            "Destination and batch are required."
+        )
+
+    conexion = conectar()
+
+    try:
+
+        _asegurar_transferencias(conexion)
+
+        conexion.execute("""
+            INSERT OR IGNORE INTO destinations (
+                code
+            )
+            VALUES (?)
+        """, (
+            codigo,
+        ))
+
+        conexion.execute("""
+            INSERT OR REPLACE INTO destination_transfers (
+                destination_id,
+                sloc_transfer,
+                batch
+            )
+            SELECT id, ?, ?
+            FROM destinations
+            WHERE code = ?
+        """, (
+            sloc_transfer,
+            batch,
+            codigo
+        ))
+
+        conexion.commit()
+
+    finally:
+
+        conexion.close()
+
+
+def cambiar_estado_destino(codigo):
+
+    conexion = conectar()
+
+    try:
+
+        conexion.execute("""
+            UPDATE destinations
+            SET active = 1 - active
+            WHERE code = ?
+        """, (
+            codigo,
+        ))
+
+        conexion.commit()
+
+    finally:
+
+        conexion.close()
+
+
+# ==================================================
 # PRUEBA
 # ==================================================
 
