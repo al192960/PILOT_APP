@@ -26,6 +26,9 @@ from zebra_printer import (
     guardar_modo_zebra,
     obtener_ip_zebra,
     guardar_ip_zebra,
+    TAMANOS_ETIQUETA,
+    obtener_tamano_etiqueta,
+    guardar_tamano_etiqueta,
     imprimir_etiqueta_prueba
 )
 
@@ -762,13 +765,48 @@ class AdminPanel:
             obtener_ip_zebra()
         )
 
+        tk.Label(
+            frame,
+            text=f"{tr(self.idioma, 'zebra_size')}:"
+        ).grid(
+            row=3,
+            column=0,
+            padx=10,
+            sticky="e"
+        )
+
+        self.zebra_tamano = tk.StringVar(
+            value=obtener_tamano_etiqueta()
+        )
+
+        for columna, tamano in enumerate(
+            TAMANOS_ETIQUETA,
+            start=1
+        ):
+
+            tk.Radiobutton(
+                frame,
+                text=tr(
+                    self.idioma,
+                    "zebra_size_inches",
+                    size=tamano
+                ),
+                variable=self.zebra_tamano,
+                value=tamano
+            ).grid(
+                row=3,
+                column=columna,
+                padx=10,
+                sticky="w"
+            )
+
         tk.Button(
             frame,
             text=tr(self.idioma, "zebra_save"),
             width=18,
             command=self.guardar_zebra
         ).grid(
-            row=3,
+            row=4,
             column=1,
             padx=10,
             pady=8,
@@ -781,7 +819,7 @@ class AdminPanel:
             width=20,
             command=self.probar_zebra
         ).grid(
-            row=3,
+            row=4,
             column=2,
             padx=10,
             sticky="w"
@@ -791,7 +829,7 @@ class AdminPanel:
             frame,
             text=tr(self.idioma, "zebra_hint")
         ).grid(
-            row=4,
+            row=5,
             column=1,
             columnspan=2,
             padx=10,
@@ -838,6 +876,7 @@ class AdminPanel:
 
         guardar_ip_zebra(ip)
         guardar_modo_zebra(modo)
+        guardar_tamano_etiqueta(self.zebra_tamano.get())
 
         messagebox.showinfo(
             tr(self.idioma, "zebra_tab"),
@@ -858,7 +897,8 @@ class AdminPanel:
 
             ruta = imprimir_etiqueta_prueba(
                 modo,
-                ip
+                ip,
+                self.zebra_tamano.get()
             )
 
         except Exception as error:

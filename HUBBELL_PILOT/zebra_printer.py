@@ -4,6 +4,8 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+import qrcode
+
 from rutas import CARPETA_APP
 from database import obtener_configuracion, guardar_configuracion
 
@@ -20,9 +22,11 @@ CARPETA_SIMULACION = (
     CARPETA_APP / "labels_simulated"
 )
 
-# Tamaño de la etiqueta (para la vista previa) y resolución
-ETIQUETA_ANCHO_IN = 4
-ETIQUETA_ALTO_IN = 2
+# Tamaños de etiqueta (ancho x alto, en pulgadas) y resolución
+TAMANO_4X2 = "4x2"
+TAMANO_4X6 = "4x6"
+TAMANOS_ETIQUETA = (TAMANO_4X2, TAMANO_4X6)
+
 DPMM = 8          # 8 = 203 dpi, 12 = 300 dpi
 
 MODO_SIMULADO = "SIMULATED"
@@ -57,6 +61,22 @@ def obtener_ip_zebra():
 def guardar_ip_zebra(ip):
 
     guardar_configuracion("zebra_ip", ip.strip())
+
+
+def obtener_tamano_etiqueta():
+
+    # Hasta que se configure otra cosa, se usa 4x2.
+    tamano = obtener_configuracion("zebra_label_size")
+
+    return tamano if tamano in TAMANOS_ETIQUETA else TAMANO_4X2
+
+
+def guardar_tamano_etiqueta(tamano):
+
+    if tamano not in TAMANOS_ETIQUETA:
+        raise ValueError("Invalid label size.")
+
+    guardar_configuracion("zebra_label_size", tamano)
 
 
 # ==================================================
@@ -140,12 +160,12 @@ def imprimir_zpl(zpl, nombre="label"):
 # el contenido de la etiqueta se envía a ese servicio.
 # ==================================================
 
-def generar_vista_previa(zpl, ruta_png):
+def generar_vista_previa(zpl, ruta_png, tamano=TAMANO_4X2):
 
     url = (
         "http://api.labelary.com/v1/printers/"
         f"{DPMM}dpmm/labels/"
-        f"{ETIQUETA_ANCHO_IN}x{ETIQUETA_ALTO_IN}/0/"
+        f"{tamano}/0/"
     )
 
     solicitud = urllib.request.Request(
@@ -162,7 +182,11 @@ def generar_vista_previa(zpl, ruta_png):
 
 
 # ==================================================
-# ETIQUETA 4x2 pulgadas a 203 dpi (812 x 406 puntos)
+# ETIQUETAS a 203 dpi
+#   4x2 pulgadas: 812 x 406 puntos (zpl_tarima)
+#   4x6 pulgadas: 812 x 1218 puntos (_zpl_tarima_4x6)
+#
+# 4x2:
 # QR a la izquierda, datos a la derecha.
 # Ajusta posiciones/tamaños para que coincida con tu
 # etiqueta real (label_generator.py).
@@ -195,14 +219,86 @@ def _magnificacion_qr(qr_data):
     return 3
 
 
+def _zpl_tarima_4x6(
+    pid,
+    destino,
+    embalaje,
+    peso,
+    empleado,
+    qr_data
+):
+
+    """PID arriba, datos en medio y el QR grande abajo, centrado."""
+
+    # Cantidad de módulos del QR, para usar el mayor tamaño que
+    # quepa en 700 puntos y centrarlo.
+    qr = qrcode.QRCode(
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        border=0
+    )
+    qr.add_data(qr_data)
+    qr.make(fit=True)
+
+    mag = max(1, min(10, 700 // qr.modules_count))
+    lado = qr.modules_count * mag
+    qr_x = (812 - lado) // 2
+    qr_y = 470 + (700 - lado) // 2
+
+    # Los PID con división larga usan una letra más angosta.
+    ancho_pid = min(84, 1300 // max(len(pid), 1))
+
+    datos = (
+        ("Destino:", destino),
+        ("Embalaje:", embalaje),
+        ("Peso:", f"{peso} lb"),
+        ("Empleado:", empleado),
+    )
+
+    lineas = "".join(
+        f"^FO50,{y}^A0N,50,50^FH\\^FD{titulo}^FS\n"
+        f"^FO320,{y}^A0N,50,50^FH\\^FD{_escapar_zpl(valor)}^FS\n"
+        for y, (titulo, valor) in zip(
+            range(185, 500, 65),
+            datos
+        )
+    )
+
+    return (
+        "^XA\n"
+        "^CI28\n"
+        "^PW812\n"
+        "^LL1218\n"
+        "^LH0,0\n"
+        f"^FO20,50^A0N,90,{ancho_pid}^FB772,1,0,C"
+        f"^FH\\^FD{_escapar_zpl(pid)}^FS\n"
+        "^FO40,155^GB732,4,4^FS\n"
+        f"{lineas}"
+        f"^FO{qr_x},{qr_y}^BQN,2,{mag}"
+        f"^FH\\^FDMA,{_escapar_zpl(qr_data)}^FS\n"
+        "^XZ"
+    )
+
+
 def zpl_tarima(
     pid,
     destino,
     embalaje,
     peso_lb,
     empleado,
-    qr_data
+    qr_data,
+    tamano=TAMANO_4X2
 ):
+
+    if tamano == TAMANO_4X6:
+
+        return _zpl_tarima_4x6(
+            pid,
+            destino,
+            embalaje,
+            f"{float(peso_lb):g}",
+            empleado,
+            qr_data
+        )
 
     mag = _magnificacion_qr(qr_data)
     peso = f"{float(peso_lb):g}"
@@ -243,21 +339,23 @@ def imprimir_etiqueta_pid(
         embalaje,
         peso_lb,
         empleado,
-        qr_data
+        qr_data,
+        obtener_tamano_etiqueta()
     )
 
     return imprimir_zpl(zpl, nombre=pid)
 
 
-def imprimir_etiqueta_prueba(modo, ip):
+def imprimir_etiqueta_prueba(modo, ip, tamano):
 
     """
-    Prueba con el modo e IP indicados, sin guardarlos.
+    Prueba con los ajustes indicados, sin guardarlos.
     Simulado -> devuelve la ruta del .zpl.  Real -> devuelve None.
     """
 
     zpl = zpl_tarima(
-        "PRUEBA-0001", "TEST", "Pallet", 1, "TEST", "PRUEBA-0001"
+        "PRUEBA-0001", "TEST", "Pallet", 1, "TEST", "PRUEBA-0001",
+        tamano
     )
 
     if modo == MODO_REAL:
