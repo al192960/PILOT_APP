@@ -3,6 +3,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from rutas import CARPETA_APP
+from zebra_printer import TAMANO_4X6, obtener_tamano_etiqueta
 
 
 CARPETA_PROYECTO = CARPETA_APP
@@ -16,8 +17,8 @@ CARPETA_LABELS = CARPETA_PROYECTO / "labels"
 # CONFIGURACIÓN DE VISTA PREVIA
 # -----------------------------------
 
-# La etiqueta física será 4 x 2 pulgadas.
-# Esta imagen se usa como vista previa.
+# Vista previa de la etiqueta de 4 x 2 pulgadas.
+# La de 4 x 6 se dibuja en _generar_etiqueta_4x6.
 ANCHO = 1200
 ALTO = 600
 
@@ -57,6 +58,123 @@ FUENTE_VALOR = cargar_fuente(
 
 
 # -----------------------------------
+# ETIQUETA 4 x 6
+# -----------------------------------
+
+def _generar_etiqueta_4x6(
+    pid,
+    destination,
+    packaging,
+    weight_lb,
+    employee_id,
+    ruta_qr
+):
+
+    ancho, alto = 1200, 1800
+
+    imagen = Image.new(
+        "RGB",
+        (ancho, alto),
+        "white"
+    )
+
+    dibujo = ImageDraw.Draw(
+        imagen
+    )
+
+    dibujo.rectangle(
+        (10, 10, ancho - 10, alto - 10),
+        outline="black",
+        width=4
+    )
+
+    # Reducir la letra si el PID no cabe
+    tamano_pid = 120
+
+    while True:
+
+        fuente_pid = cargar_fuente(
+            "arialbd.ttf",
+            tamano_pid
+        )
+
+        ancho_pid = dibujo.textlength(
+            pid,
+            font=fuente_pid
+        )
+
+        if ancho_pid <= ancho - 100 or tamano_pid <= 40:
+            break
+
+        tamano_pid -= 5
+
+    dibujo.text(
+        ((ancho - ancho_pid) // 2, 60),
+        pid,
+        font=fuente_pid,
+        fill="black"
+    )
+
+    dibujo.line(
+        (50, 230, ancho - 50, 230),
+        fill="black",
+        width=5
+    )
+
+    fuente_campo = cargar_fuente("arialbd.ttf", 64)
+    fuente_valor = cargar_fuente("arial.ttf", 64)
+
+    datos = (
+        ("DEST:", destination),
+        ("PKG:", packaging),
+        ("WT:", f"{weight_lb} LB"),
+        ("USER:", employee_id)
+    )
+
+    for numero, (campo, valor) in enumerate(datos):
+
+        y = 275 + numero * 95
+
+        dibujo.text(
+            (75, y),
+            campo,
+            font=fuente_campo,
+            fill="black"
+        )
+
+        dibujo.text(
+            (360, y),
+            str(valor),
+            font=fuente_valor,
+            fill="black"
+        )
+
+    qr_size = 1060
+
+    qr = Image.open(
+        ruta_qr
+    ).convert(
+        "RGB"
+    ).resize(
+        (qr_size, qr_size),
+        Image.NEAREST
+    )
+
+    imagen.paste(
+        qr,
+        ((ancho - qr_size) // 2, 690)
+    )
+
+    ruta_salida = CARPETA_LABELS / f"{pid}.png"
+
+    imagen.save(
+        ruta_salida
+    )
+
+    return ruta_salida
+
+
+# -----------------------------------
 # GENERAR ETIQUETA
 # -----------------------------------
 
@@ -82,6 +200,17 @@ def generar_etiqueta(
 
         raise FileNotFoundError(
             f"QR not found: {ruta_qr}"
+        )
+
+    if obtener_tamano_etiqueta() == TAMANO_4X6:
+
+        return _generar_etiqueta_4x6(
+            pid,
+            destination,
+            packaging,
+            weight_lb,
+            employee_id,
+            ruta_qr
         )
 
     imagen = Image.new(
