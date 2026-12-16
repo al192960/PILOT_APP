@@ -4,6 +4,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+from rutas import CARPETA_APP
 from database import obtener_configuracion, guardar_configuracion
 
 
@@ -16,7 +17,7 @@ TIMEOUT_SEGUNDOS = 5
 
 # Carpeta donde se guardan las etiquetas en modo simulación
 CARPETA_SIMULACION = (
-    Path(__file__).resolve().parent / "labels_simulated"
+    CARPETA_APP / "labels_simulated"
 )
 
 # Tamaño de la etiqueta (para la vista previa) y resolución

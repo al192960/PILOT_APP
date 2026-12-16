@@ -1,10 +1,11 @@
 import qrcode
 
-from pathlib import Path
 from qrcode.exceptions import DataOverflowError
 
+from rutas import CARPETA_APP
 
-CARPETA_PROYECTO = Path(__file__).resolve().parent
+
+CARPETA_PROYECTO = CARPETA_APP
 
 CARPETA_QR = CARPETA_PROYECTO / "qr"
 

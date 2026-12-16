@@ -1,13 +1,14 @@
 import sqlite3
-from pathlib import Path
 from datetime import datetime
+
+from rutas import CARPETA_APP
 
 
 # ==================================================
 # UBICACIÓN DE LA BASE DE DATOS
 # ==================================================
 
-CARPETA_PROYECTO = Path(__file__).resolve().parent
+CARPETA_PROYECTO = CARPETA_APP
 DATABASE = CARPETA_PROYECTO / "pallets.db"
 
 

@@ -7,6 +7,7 @@ from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+from rutas import CARPETA_APP
 from database import (
     conectar,
     obtener_configuracion,
@@ -20,7 +21,7 @@ from database import (
 # ==================================================
 
 PLANTILLA_PACKING = (
-    Path(__file__).resolve().parent / "packing_template.xlsx"
+    CARPETA_APP / "packing_template.xlsx"
 )
 
 # Nombre de la hoja donde se escribe. None = la hoja activa.
