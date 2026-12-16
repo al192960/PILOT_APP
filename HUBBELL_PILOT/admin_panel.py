@@ -7,7 +7,11 @@ from database import (
     obtener_configuracion,
     guardar_configuracion,
     agregar_o_actualizar_material,
-    desactivar_material
+    desactivar_material,
+    obtener_transferencias,
+    guardar_transferencia,
+    cambiar_estado_destino,
+    CLAVES_TRANSFERENCIA
 )
 
 from auth import generar_hash
@@ -138,6 +142,23 @@ class AdminPanel:
         )
 
         # ==============================================
+        # TAB 4 - TRANSFERS
+        # ==============================================
+
+        tab_transfers = tk.Frame(
+            notebook
+        )
+
+        notebook.add(
+            tab_transfers,
+            text=tr(self.idioma, "transfers_tab")
+        )
+
+        self.crear_tab_transfers(
+            tab_transfers
+        )
+
+        # ==============================================
         # VOLVER
         # ==============================================
 
@@ -146,7 +167,11 @@ class AdminPanel:
             text=tr(self.idioma, "back_to_menu"),
             width=22,
             command=self.volver_menu
-        ).pack(pady=5)
+        ).pack(
+            side="bottom",
+            pady=5,
+            before=notebook
+        )
 
 
     # ==================================================
@@ -266,6 +291,366 @@ class AdminPanel:
                 "division_saved",
                 division=division
             )
+        )
+
+
+    # ==================================================
+    # TAB TRANSFERS
+    # ==================================================
+
+    def crear_tab_transfers(
+        self,
+        parent
+    ):
+
+        # -----------------------------------
+        # VALORES FIJOS
+        # -----------------------------------
+
+        frame_fijos = tk.LabelFrame(
+            parent,
+            text=tr(self.idioma, "transfer_fixed"),
+            padx=15,
+            pady=10
+        )
+
+        frame_fijos.pack(
+            side="bottom",
+            fill="x",
+            padx=20,
+            pady=10
+        )
+
+        etiquetas = (
+            "Ma.",
+            "OK",
+            "SLoc",
+            "Plnt",
+            tr(self.idioma, "transfer_batch_origin")
+        )
+
+        self.entradas_transfer_fijas = {}
+
+        for columna, (clave, etiqueta) in enumerate(
+            zip(CLAVES_TRANSFERENCIA, etiquetas)
+        ):
+
+            tk.Label(
+                frame_fijos,
+                text=etiqueta
+            ).grid(
+                row=0,
+                column=columna,
+                padx=8
+            )
+
+            entrada = tk.Entry(
+                frame_fijos,
+                width=12,
+                justify="center"
+            )
+
+            entrada.grid(
+                row=1,
+                column=columna,
+                padx=8
+            )
+
+            entrada.insert(
+                0,
+                obtener_configuracion(clave) or ""
+            )
+
+            self.entradas_transfer_fijas[clave] = entrada
+
+        tk.Button(
+            frame_fijos,
+            text=tr(self.idioma, "transfer_save_fixed"),
+            width=20,
+            command=self.guardar_transfer_fijos
+        ).grid(
+            row=1,
+            column=len(etiquetas),
+            padx=12
+        )
+
+        # -----------------------------------
+        # DESTINOS
+        # -----------------------------------
+
+        frame_destinos = tk.LabelFrame(
+            parent,
+            text=tr(self.idioma, "transfer_destinations"),
+            padx=15,
+            pady=10
+        )
+
+        frame_destinos.pack(
+            fill="both",
+            expand=True,
+            padx=20,
+            pady=(15, 0)
+        )
+
+        tk.Label(
+            frame_destinos,
+            text=tr(self.idioma, "transfer_hint")
+        ).pack(
+            anchor="w",
+            padx=8
+        )
+
+        frame_edit = tk.Frame(
+            frame_destinos
+        )
+
+        frame_edit.pack(
+            fill="x",
+            pady=8
+        )
+
+        self.entradas_transfer = []
+
+        for columna, clave in enumerate((
+            "transfer_destination",
+            "sloc_transfer",
+            "transfer_batch"
+        )):
+
+            tk.Label(
+                frame_edit,
+                text=tr(self.idioma, clave)
+            ).grid(
+                row=0,
+                column=columna,
+                padx=8
+            )
+
+            entrada = tk.Entry(
+                frame_edit,
+                width=18,
+                justify="center"
+            )
+
+            entrada.grid(
+                row=1,
+                column=columna,
+                padx=8
+            )
+
+            self.entradas_transfer.append(entrada)
+
+        tk.Button(
+            frame_edit,
+            text=tr(self.idioma, "transfer_save"),
+            width=20,
+            command=self.guardar_transfer_destino
+        ).grid(
+            row=1,
+            column=3,
+            padx=8
+        )
+
+        tk.Button(
+            frame_edit,
+            text=tr(self.idioma, "transfer_clear"),
+            width=12,
+            command=self.cargar_transferencias
+        ).grid(
+            row=1,
+            column=4,
+            padx=8
+        )
+
+        tk.Button(
+            frame_destinos,
+            text=tr(self.idioma, "transfer_toggle"),
+            width=24,
+            command=self.cambiar_estado_transfer
+        ).pack(
+            side="bottom",
+            pady=(8, 0)
+        )
+
+        columnas = (
+            ("destination", "transfer_destination"),
+            ("sloc", "sloc_transfer"),
+            ("batch", "transfer_batch"),
+            ("active", "active")
+        )
+
+        self.tabla_transfers = ttk.Treeview(
+            frame_destinos,
+            columns=[c[0] for c in columnas],
+            show="headings",
+            height=8,
+            selectmode="browse"
+        )
+
+        for columna, clave in columnas:
+
+            self.tabla_transfers.heading(
+                columna,
+                text=tr(self.idioma, clave)
+            )
+
+            self.tabla_transfers.column(
+                columna,
+                width=180,
+                anchor="center"
+            )
+
+        self.tabla_transfers.pack(
+            fill="both",
+            expand=True
+        )
+
+        self.tabla_transfers.bind(
+            "<<TreeviewSelect>>",
+            self.cargar_transfer_seleccionado
+        )
+
+        self.cargar_transferencias()
+
+
+    def llenar_entradas_transfer(
+        self,
+        valores
+    ):
+
+        for entrada, valor in zip(
+            self.entradas_transfer,
+            valores
+        ):
+
+            entrada.delete(
+                0,
+                tk.END
+            )
+
+            entrada.insert(
+                0,
+                valor
+            )
+
+
+    def cargar_transferencias(self):
+
+        self.transferencias = {}
+
+        self.tabla_transfers.delete(
+            *self.tabla_transfers.get_children()
+        )
+
+        for codigo, sloc, batch, activo in obtener_transferencias():
+
+            fila = self.tabla_transfers.insert(
+                "",
+                tk.END,
+                values=(
+                    codigo,
+                    sloc,
+                    batch,
+                    tr(self.idioma, "yes" if activo else "no")
+                )
+            )
+
+            # Se guardan aparte porque la tabla convierte
+            # textos como 0001 en números.
+            self.transferencias[fila] = (codigo, sloc, batch)
+
+        self.llenar_entradas_transfer(
+            ("", "", "")
+        )
+
+
+    def cargar_transfer_seleccionado(
+        self,
+        event=None
+    ):
+
+        seleccion = self.tabla_transfers.selection()
+
+        if seleccion:
+
+            self.llenar_entradas_transfer(
+                self.transferencias[seleccion[0]]
+            )
+
+
+    def guardar_transfer_destino(self):
+
+        codigo, sloc, batch = (
+            entrada.get().strip()
+            for entrada in self.entradas_transfer
+        )
+
+        if not codigo or not batch:
+
+            messagebox.showwarning(
+                tr(self.idioma, "transfers_tab"),
+                tr(self.idioma, "transfer_required")
+            )
+
+            return
+
+        guardar_transferencia(
+            codigo,
+            sloc,
+            batch
+        )
+
+        self.cargar_transferencias()
+
+        messagebox.showinfo(
+            tr(self.idioma, "transfer_saved_title"),
+            tr(self.idioma, "transfer_saved")
+        )
+
+
+    def cambiar_estado_transfer(self):
+
+        seleccion = self.tabla_transfers.selection()
+
+        if not seleccion:
+
+            messagebox.showwarning(
+                tr(self.idioma, "transfers_tab"),
+                tr(self.idioma, "transfer_select")
+            )
+
+            return
+
+        codigo = self.transferencias[seleccion[0]][0]
+
+        if not messagebox.askyesno(
+            tr(self.idioma, "transfers_tab"),
+            tr(
+                self.idioma,
+                "transfer_toggle_confirm",
+                code=codigo
+            )
+        ):
+
+            return
+
+        cambiar_estado_destino(codigo)
+
+        self.cargar_transferencias()
+
+
+    def guardar_transfer_fijos(self):
+
+        for clave, entrada in self.entradas_transfer_fijas.items():
+
+            guardar_configuracion(
+                clave,
+                entrada.get().strip()
+            )
+
+        messagebox.showinfo(
+            tr(self.idioma, "transfer_saved_title"),
+            tr(self.idioma, "transfer_saved")
         )
 
 

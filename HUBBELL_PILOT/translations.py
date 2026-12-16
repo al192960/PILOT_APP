@@ -256,6 +256,25 @@ TEXTS = {
         "import_completed": "Modo: {mode}\n\nMateriales en Excel: {total}\nAgregados: {added}\nDescripciones actualizadas: {updated}\nReactivados: {reactivated}\nDesactivados: {deactivated}",
         "add_update_mode": "AGREGAR / ACTUALIZAR",
         "replace_database_mode": "REEMPLAZAR BASE DE DATOS",
+
+        # TRANSFERS
+        "transfers_tab": "Transferencias",
+        "transfer_destinations": "Destinos y batch",
+        "transfer_destination": "Destino",
+        "sloc_transfer": "SLoc Transfer",
+        "transfer_batch": "Batch destino",
+        "transfer_save": "AGREGAR / GUARDAR",
+        "transfer_clear": "LIMPIAR",
+        "transfer_toggle": "ACTIVAR / DESACTIVAR",
+        "transfer_hint": "Seleccione un destino para editarlo, o escriba uno nuevo para agregarlo.",
+        "transfer_required": "Destino y Batch destino son obligatorios.",
+        "transfer_saved_title": "Guardado",
+        "transfer_saved": "Los datos se guardaron correctamente.",
+        "transfer_select": "Primero seleccione un destino.",
+        "transfer_toggle_confirm": "¿Cambiar el estado del destino {code}?\n\nLos destinos inactivos no aparecen en el Generador de PID.",
+        "transfer_fixed": "Valores fijos para todas las líneas",
+        "transfer_batch_origin": "Batch origen",
+        "transfer_save_fixed": "GUARDAR VALORES",
     },
 
     "en": {
@@ -428,6 +447,25 @@ TEXTS = {
         "import_completed": "Mode: {mode}\n\nMaterials in Excel: {total}\nAdded: {added}\nUpdated descriptions: {updated}\nReactivated: {reactivated}\nDeactivated: {deactivated}",
         "add_update_mode": "ADD / UPDATE",
         "replace_database_mode": "REPLACE DATABASE",
+
+        # TRANSFERS
+        "transfers_tab": "Transfers",
+        "transfer_destinations": "Destinations and batch",
+        "transfer_destination": "Destination",
+        "sloc_transfer": "SLoc Transfer",
+        "transfer_batch": "Destination batch",
+        "transfer_save": "ADD / SAVE",
+        "transfer_clear": "CLEAR",
+        "transfer_toggle": "ACTIVATE / DEACTIVATE",
+        "transfer_hint": "Select a destination to edit it, or type a new one to add it.",
+        "transfer_required": "Destination and destination batch are required.",
+        "transfer_saved_title": "Saved",
+        "transfer_saved": "The data was saved successfully.",
+        "transfer_select": "Select a destination first.",
+        "transfer_toggle_confirm": "Change the status of destination {code}?\n\nInactive destinations do not appear in the PID Generator.",
+        "transfer_fixed": "Fixed values for every line",
+        "transfer_batch_origin": "Origin batch",
+        "transfer_save_fixed": "SAVE VALUES",
     },
 }
 
