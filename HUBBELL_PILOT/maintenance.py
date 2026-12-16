@@ -1,10 +1,11 @@
-from pathlib import Path
 from datetime import datetime, timedelta
 import json
 import os
 import shutil
 
-PROJECT_DIR = Path(__file__).resolve().parent
+from rutas import CARPETA_APP
+
+PROJECT_DIR = CARPETA_APP
 
 TARGET_FOLDERS = [
     PROJECT_DIR / "qr",

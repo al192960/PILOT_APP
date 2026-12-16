@@ -2,8 +2,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from rutas import CARPETA_APP
 
-CARPETA_PROYECTO = Path(__file__).resolve().parent
+
+CARPETA_PROYECTO = CARPETA_APP
 
 CARPETA_QR = CARPETA_PROYECTO / "qr"
 

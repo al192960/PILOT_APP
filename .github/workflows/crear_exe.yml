@@ -1,0 +1,55 @@
+name: Crear EXE
+
+# Se ejecuta al subir una etiqueta de versión, por ejemplo v1.0.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: HUBBELL_PILOT
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Generar
+        run: cmd /c "crear_exe.bat < nul"
+
+      - name: Probar que abre y guarda junto al .exe
+        run: |
+          $p = Start-Process HUBBELL_PILOT_EXE\HUBBELL_PILOT.exe -PassThru
+          Start-Sleep 25
+          if ($p.HasExited) { throw "El programa se cerró con código $($p.ExitCode)" }
+          $p.Refresh()
+          Get-Process HUBBELL_PILOT | Format-Table Id, MainWindowTitle
+          if (-not (Get-Process HUBBELL_PILOT | Where-Object MainWindowTitle -eq "Pallet ID System")) { throw "No apareció la ventana de la app" }
+          if (-not (Test-Path HUBBELL_PILOT_EXE\maintenance.log)) { throw "No guardó sus archivos junto al .exe" }
+          Stop-Process -Name HUBBELL_PILOT -Force
+
+      # Solo el programa y las imágenes. La base de datos NO se publica.
+      - name: Empaquetar
+        run: |
+          New-Item -ItemType Directory paquete\HUBBELL_PILOT_EXE | Out-Null
+          Copy-Item HUBBELL_PILOT_EXE\HUBBELL_PILOT.exe paquete\HUBBELL_PILOT_EXE
+          Copy-Item HUBBELL_PILOT_EXE\assets paquete\HUBBELL_PILOT_EXE -Recurse
+          Get-ChildItem paquete -Recurse -File | Select-Object FullName, Length
+          if (Get-ChildItem paquete -Recurse -Filter *.db) { throw "El paquete incluye una base de datos" }
+          Compress-Archive paquete\HUBBELL_PILOT_EXE HUBBELL_PILOT_EXE.zip
+
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create $env:GITHUB_REF_NAME HUBBELL_PILOT_EXE.zip
+          --title "HUBBELL PILOT $env:GITHUB_REF_NAME"
+          --notes "Descomprima el ZIP y copie pallets.db y packing_template.xlsx junto a HUBBELL_PILOT.exe antes de abrirlo. La base de datos no viene incluida."

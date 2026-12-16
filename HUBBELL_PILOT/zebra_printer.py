@@ -4,6 +4,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+from rutas import CARPETA_APP
 from database import obtener_configuracion, guardar_configuracion
 
 
@@ -16,7 +17,7 @@ TIMEOUT_SEGUNDOS = 5
 
 # Carpeta donde se guardan las etiquetas en modo simulación
 CARPETA_SIMULACION = (
-    Path(__file__).resolve().parent / "labels_simulated"
+    CARPETA_APP / "labels_simulated"
 )
 
 # Tamaño de la etiqueta (para la vista previa) y resolución
@@ -246,6 +247,25 @@ def imprimir_etiqueta_pid(
     )
 
     return imprimir_zpl(zpl, nombre=pid)
+
+
+def imprimir_etiqueta_prueba(modo, ip):
+
+    """
+    Prueba con el modo e IP indicados, sin guardarlos.
+    Simulado -> devuelve la ruta del .zpl.  Real -> devuelve None.
+    """
+
+    zpl = zpl_tarima(
+        "PRUEBA-0001", "TEST", "Pallet", 1, "TEST", "PRUEBA-0001"
+    )
+
+    if modo == MODO_REAL:
+
+        imprimir_zpl_red(zpl, ip)
+        return None
+
+    return guardar_zpl_simulado(zpl, "PRUEBA-0001")
 
 
 # ==================================================

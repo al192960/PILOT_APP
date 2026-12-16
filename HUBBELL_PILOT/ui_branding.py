@@ -1,9 +1,10 @@
-from pathlib import Path
 import tkinter as tk
 from PIL import Image, ImageTk
 
+from rutas import CARPETA_APP
 
-PROJECT_DIR = Path(__file__).resolve().parent
+
+PROJECT_DIR = CARPETA_APP
 LOGO_PATH = PROJECT_DIR / "assets" / "hubbell_logo.png"
 
 

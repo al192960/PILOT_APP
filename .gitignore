@@ -1,0 +1,5 @@
+# Entorno y compilación
+.venv/
+build/
+HUBBELL_PILOT_EXE/
+*.spec
