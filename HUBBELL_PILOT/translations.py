@@ -273,8 +273,23 @@ TEXTS = {
         "transfer_select": "Primero seleccione un destino.",
         "transfer_toggle_confirm": "¿Cambiar el estado del destino {code}?\n\nLos destinos inactivos no aparecen en el Generador de PID.",
         "transfer_fixed": "Valores fijos para todas las líneas",
-        "transfer_batch_origin": "Batch origen",
         "transfer_save_fixed": "GUARDAR VALORES",
+
+        # ZEBRA
+        "zebra_tab": "Impresora Zebra",
+        "zebra_settings": "Configuración de la impresora",
+        "zebra_mode": "Modo",
+        "zebra_mode_real": "Real (imprime en la Zebra)",
+        "zebra_mode_simulated": "Simulado (guarda un archivo, no imprime)",
+        "zebra_ip": "Dirección IP",
+        "zebra_save": "GUARDAR",
+        "zebra_test": "IMPRIMIR PRUEBA",
+        "zebra_hint": "La prueba usa los datos escritos arriba, aunque no se hayan guardado.",
+        "zebra_invalid_ip": "Escriba una dirección IP válida. Ejemplo: 192.168.1.50",
+        "zebra_saved": "La configuración de la impresora se guardó.",
+        "zebra_test_sent": "Etiqueta de prueba enviada a {ip}. Revise que haya salido en la impresora.",
+        "zebra_test_file": "Modo simulado: no se imprimió nada.\n\nArchivo guardado:\n{path}",
+        "zebra_test_error": "No se pudo imprimir la prueba.\n\nDetalle: {error}",
     },
 
     "en": {
@@ -464,8 +479,23 @@ TEXTS = {
         "transfer_select": "Select a destination first.",
         "transfer_toggle_confirm": "Change the status of destination {code}?\n\nInactive destinations do not appear in the PID Generator.",
         "transfer_fixed": "Fixed values for every line",
-        "transfer_batch_origin": "Origin batch",
         "transfer_save_fixed": "SAVE VALUES",
+
+        # ZEBRA
+        "zebra_tab": "Zebra printer",
+        "zebra_settings": "Printer settings",
+        "zebra_mode": "Mode",
+        "zebra_mode_real": "Real (prints on the Zebra)",
+        "zebra_mode_simulated": "Simulated (saves a file, does not print)",
+        "zebra_ip": "IP address",
+        "zebra_save": "SAVE",
+        "zebra_test": "PRINT TEST",
+        "zebra_hint": "The test uses the values typed above, even if they are not saved.",
+        "zebra_invalid_ip": "Enter a valid IP address. Example: 192.168.1.50",
+        "zebra_saved": "The printer settings were saved.",
+        "zebra_test_sent": "Test label sent to {ip}. Check that it came out of the printer.",
+        "zebra_test_file": "Simulated mode: nothing was printed.\n\nFile saved:\n{path}",
+        "zebra_test_error": "The test could not be printed.\n\nDetail: {error}",
     },
 }
 

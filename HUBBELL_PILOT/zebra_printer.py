@@ -248,6 +248,25 @@ def imprimir_etiqueta_pid(
     return imprimir_zpl(zpl, nombre=pid)
 
 
+def imprimir_etiqueta_prueba(modo, ip):
+
+    """
+    Prueba con el modo e IP indicados, sin guardarlos.
+    Simulado -> devuelve la ruta del .zpl.  Real -> devuelve None.
+    """
+
+    zpl = zpl_tarima(
+        "PRUEBA-0001", "TEST", "Pallet", 1, "TEST", "PRUEBA-0001"
+    )
+
+    if modo == MODO_REAL:
+
+        imprimir_zpl_red(zpl, ip)
+        return None
+
+    return guardar_zpl_simulado(zpl, "PRUEBA-0001")
+
+
 # ==================================================
 # PRUEBAS
 #   python zebra_printer.py sim            -> guarda ZPL de prueba

@@ -1,3 +1,4 @@
+import ipaddress
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from datetime import datetime
@@ -18,6 +19,15 @@ from auth import generar_hash
 from material_importer import importar_materiales
 from translations import tr
 from ui_branding import mostrar_logo
+from zebra_printer import (
+    MODO_REAL,
+    MODO_SIMULADO,
+    obtener_modo_zebra,
+    guardar_modo_zebra,
+    obtener_ip_zebra,
+    guardar_ip_zebra,
+    imprimir_etiqueta_prueba
+)
 
 
 class AdminPanel:
@@ -156,6 +166,23 @@ class AdminPanel:
 
         self.crear_tab_transfers(
             tab_transfers
+        )
+
+        # ==============================================
+        # TAB 5 - ZEBRA
+        # ==============================================
+
+        tab_zebra = tk.Frame(
+            notebook
+        )
+
+        notebook.add(
+            tab_zebra,
+            text=tr(self.idioma, "zebra_tab")
+        )
+
+        self.crear_tab_zebra(
+            tab_zebra
         )
 
         # ==============================================
@@ -322,11 +349,8 @@ class AdminPanel:
         )
 
         etiquetas = (
-            "Ma.",
-            "OK",
             "SLoc",
-            "Plnt",
-            tr(self.idioma, "transfer_batch_origin")
+            "Plnt"
         )
 
         self.entradas_transfer_fijas = {}
@@ -651,6 +675,224 @@ class AdminPanel:
         messagebox.showinfo(
             tr(self.idioma, "transfer_saved_title"),
             tr(self.idioma, "transfer_saved")
+        )
+
+
+    # ==================================================
+    # TAB ZEBRA
+    # ==================================================
+
+    def crear_tab_zebra(
+        self,
+        parent
+    ):
+
+        frame = tk.LabelFrame(
+            parent,
+            text=tr(self.idioma, "zebra_settings"),
+            padx=15,
+            pady=15
+        )
+
+        frame.pack(
+            fill="x",
+            padx=20,
+            pady=20
+        )
+
+        tk.Label(
+            frame,
+            text=f"{tr(self.idioma, 'zebra_mode')}:"
+        ).grid(
+            row=0,
+            column=0,
+            padx=10,
+            sticky="e"
+        )
+
+        self.zebra_modo = tk.StringVar(
+            value=obtener_modo_zebra()
+        )
+
+        for fila, (modo, clave) in enumerate((
+            (MODO_SIMULADO, "zebra_mode_simulated"),
+            (MODO_REAL, "zebra_mode_real")
+        )):
+
+            tk.Radiobutton(
+                frame,
+                text=tr(self.idioma, clave),
+                variable=self.zebra_modo,
+                value=modo
+            ).grid(
+                row=fila,
+                column=1,
+                columnspan=2,
+                padx=10,
+                sticky="w"
+            )
+
+        tk.Label(
+            frame,
+            text=f"{tr(self.idioma, 'zebra_ip')}:"
+        ).grid(
+            row=2,
+            column=0,
+            padx=10,
+            pady=12,
+            sticky="e"
+        )
+
+        self.zebra_ip = tk.Entry(
+            frame,
+            width=20,
+            font=("Arial", 12),
+            justify="center"
+        )
+
+        self.zebra_ip.grid(
+            row=2,
+            column=1,
+            padx=10,
+            sticky="w"
+        )
+
+        self.zebra_ip.insert(
+            0,
+            obtener_ip_zebra()
+        )
+
+        tk.Button(
+            frame,
+            text=tr(self.idioma, "zebra_save"),
+            width=18,
+            command=self.guardar_zebra
+        ).grid(
+            row=3,
+            column=1,
+            padx=10,
+            pady=8,
+            sticky="w"
+        )
+
+        tk.Button(
+            frame,
+            text=tr(self.idioma, "zebra_test"),
+            width=20,
+            command=self.probar_zebra
+        ).grid(
+            row=3,
+            column=2,
+            padx=10,
+            sticky="w"
+        )
+
+        tk.Label(
+            frame,
+            text=tr(self.idioma, "zebra_hint")
+        ).grid(
+            row=4,
+            column=1,
+            columnspan=2,
+            padx=10,
+            sticky="w"
+        )
+
+
+    def obtener_datos_zebra(self):
+
+        """Devuelve (modo, ip), o None si la IP no es válida."""
+
+        modo = self.zebra_modo.get()
+        ip = self.zebra_ip.get().strip()
+
+        # En modo simulado la IP puede quedar vacía.
+        if ip or modo == MODO_REAL:
+
+            try:
+
+                ipaddress.IPv4Address(ip)
+
+            except ValueError:
+
+                messagebox.showwarning(
+                    tr(self.idioma, "zebra_tab"),
+                    tr(self.idioma, "zebra_invalid_ip")
+                )
+
+                self.zebra_ip.focus_set()
+
+                return None
+
+        return modo, ip
+
+
+    def guardar_zebra(self):
+
+        datos = self.obtener_datos_zebra()
+
+        if datos is None:
+            return
+
+        modo, ip = datos
+
+        guardar_ip_zebra(ip)
+        guardar_modo_zebra(modo)
+
+        messagebox.showinfo(
+            tr(self.idioma, "zebra_tab"),
+            tr(self.idioma, "zebra_saved")
+        )
+
+
+    def probar_zebra(self):
+
+        datos = self.obtener_datos_zebra()
+
+        if datos is None:
+            return
+
+        modo, ip = datos
+
+        try:
+
+            ruta = imprimir_etiqueta_prueba(
+                modo,
+                ip
+            )
+
+        except Exception as error:
+
+            messagebox.showerror(
+                tr(self.idioma, "zebra_tab"),
+                tr(
+                    self.idioma,
+                    "zebra_test_error",
+                    error=error
+                )
+            )
+
+            return
+
+        if ruta is None:
+
+            mensaje = tr(
+                self.idioma,
+                "zebra_test_sent",
+                ip=ip
+            )
+
+        else:
+
+            mensaje = tr(
+                self.idioma,
+                "zebra_test_file",
+                path=ruta
+            )
+
+        messagebox.showinfo(
+            tr(self.idioma, "zebra_tab"),
+            mensaje
         )
 
 

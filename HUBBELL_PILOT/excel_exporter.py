@@ -267,7 +267,8 @@ BORDE = Border(
     bottom=Side(style="thin", color="BFBFBF"),
 )
 
-# El primer Batch es el de origen y el segundo el de destino.
+# "Ma.", "OK" y el primer Batch (origen) se dejan vacíos para
+# llenarse a mano; el segundo Batch es el del destino.
 COLUMNAS_TRANSFER = [
     ("Line", 8),
     ("Material", 22),
@@ -317,7 +318,7 @@ def agregar_hoja_transfer(wb, registros):
     if sin_batch:
         raise BatchNoConfigurado(sin_batch)
 
-    ma, ok, sloc, plnt, batch_origen = (
+    sloc, plnt = (
         obtener_configuracion(clave) or ""
         for clave in CLAVES_TRANSFERENCIA
     )
@@ -333,13 +334,13 @@ def agregar_hoja_transfer(wb, registros):
         hoja.append([
             numero,
             fila["material"],
-            ma,
-            ok,
+            "",
+            "",
             fila["quantity"],
             sloc,
             plnt,
             sloc_transfer,
-            batch_origen,
+            "",
             batch,
         ])
 

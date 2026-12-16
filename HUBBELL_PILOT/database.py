@@ -587,11 +587,8 @@ TRANSFERENCIAS_INICIALES = [
 
 # Valores iguales para todas las líneas de la hoja TRANSFER.
 CLAVES_TRANSFERENCIA = (
-    "transfer_ma",
-    "transfer_ok",
     "transfer_sloc",
-    "transfer_plnt",
-    "transfer_batch_origin"
+    "transfer_plnt"
 )
 
 
