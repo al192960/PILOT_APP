@@ -6,9 +6,12 @@ from pathlib import Path
 
 from database import conectar
 from excel_exporter import (
-    generar_excel_packing,
+    generar_excel_final,
     BatchNoConfigurado,
-    PLANTILLA_PACKING
+    filas_packing,
+    PLANTILLA_PACKING,
+    TABLA,
+    FILA_MAXIMA,
 )
 from translations import tr
 from ui_branding import mostrar_logo
@@ -23,21 +26,32 @@ TEXTOS = {
         "destination": "Destination",
         "packaging": "Packaging",
         "weight": "Weight (lb)",
-        "lines": "Lines",
         "status": "Status",
         "scanned_at": "Scanned at",
-        "items_of_pallet": "Items of selected pallet",
-        "line": "Line",
+        "packing_preview": "Packing list preview",
         "material": "Material",
         "description": "Description",
+        "line": "Line",
         "quantity": "Quantity",
-        "work_order": "Work order",
+        "work_order": "WO",
+        "employee_id": "Employee ID",
+        "employee_name": "Employee",
+        "created_at": "Created at",
+        "printed_at": "Printed at",
         "remove_selected": "Remove selected",
         "clear_all": "Clear all",
         "generate_excel": "Generate Excel file",
         "pallets_scanned": "Pallets scanned: {n}",
+        "preview_totals": (
+            "Pallets: {pallets}  |  Rows: {rows}  |  "
+            "Total quantity: {qty}  |  Total weight: {weight} lb"
+        ),
+        "preview_overflow": (
+            "  |  WARNING: {rows} rows, the template allows only {max}"
+        ),
         "qr_not_recognized": "QR not recognized: {code}",
         "already_scanned": "Already scanned: {pid}",
+        "wrong_destination": "{pid} is going to {dest}. This list only accepts {expected}.",
         "added": "Added: {pid}",
         "removed": "Removed: {pid}",
         "list_cleared": "List cleared.",
@@ -66,32 +80,43 @@ TEXTOS = {
         "scan_qr": "Escanear QR",
         "scan_here": "Escanea aquí:",
         "ready": "Listo. Escanea el primer código QR.",
-        "scanned_pallets": "Tarimas escaneadas",
-        "pallet_id": "ID de tarima",
+        "scanned_pallets": "Pallets escaneados",
+        "pallet_id": "Pallet ID",
         "destination": "Destino",
-        "packaging": "Empaque",
+        "packaging": "Embalaje",
         "weight": "Peso (lb)",
-        "lines": "Líneas",
         "status": "Estado",
         "scanned_at": "Escaneado a las",
-        "items_of_pallet": "Materiales de la tarima seleccionada",
-        "line": "Línea",
+        "packing_preview": "Vista previa del packing list",
         "material": "Material",
         "description": "Descripción",
+        "line": "Línea",
         "quantity": "Cantidad",
-        "work_order": "Orden de trabajo",
-        "remove_selected": "Quitar seleccionada",
+        "work_order": "WO",
+        "employee_id": "ID empleado",
+        "employee_name": "Empleado",
+        "created_at": "Creado",
+        "printed_at": "Impreso",
+        "remove_selected": "Quitar seleccionado",
         "clear_all": "Limpiar todo",
         "generate_excel": "Generar archivo Excel",
-        "pallets_scanned": "Tarimas escaneadas: {n}",
+        "pallets_scanned": "Pallets escaneados: {n}",
+        "preview_totals": (
+            "Pallets: {pallets}  |  Filas: {rows}  |  "
+            "Cantidad total: {qty}  |  Peso total: {weight} lb"
+        ),
+        "preview_overflow": (
+            "  |  AVISO: {rows} filas, la plantilla solo permite {max}"
+        ),
         "qr_not_recognized": "QR no reconocido: {code}",
-        "already_scanned": "Ya fue escaneada: {pid}",
-        "added": "Agregada: {pid}",
-        "removed": "Quitada: {pid}",
+        "already_scanned": "Ya fue escaneado: {pid}",
+        "wrong_destination": "{pid} va a {dest}. Esta lista solo acepta {expected}.",
+        "added": "Agregado: {pid}",
+        "removed": "Quitado: {pid}",
         "list_cleared": "Lista limpiada.",
-        "select_pallet_title": "Selecciona una tarima",
-        "select_pallet": "Primero selecciona una tarima de la lista.",
-        "clear_confirm": "¿Quitar todas las tarimas escaneadas de la lista?",
+        "select_pallet_title": "Selecciona un pallet",
+        "select_pallet": "Primero selecciona un pallet de la lista.",
+        "clear_confirm": "¿Quitar todos los pallets escaneados de la lista?",
         "nothing_title": "Nada escaneado",
         "nothing_message": "Escanea al menos un código QR primero.",
         "select_template": "Selecciona la plantilla del packing list",
@@ -106,19 +131,52 @@ TEXTOS = {
         "export_done_title": "Exportación completada",
         "leave_title": "Salir",
         "leave_message": (
-            "Hay tarimas escaneadas que no se han exportado.\n"
+            "Hay pallets escaneados que no se han exportado.\n"
             "Si sales, la lista se perderá. ¿Continuar?"
         ),
     },
 }
 
 
+def a_numero(valor):
+
+    """Convierte a número; si no se puede, devuelve 0."""
+
+    try:
+        return float(valor)
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def formatear_numero(valor):
+
+    """Muestra enteros sin decimales (120.0 -> 120)."""
+
+    if float(valor).is_integer():
+        return str(int(valor))
+
+    return f"{valor:,.2f}"
+
+
+def _indice_columna(letras):
+
+    """'A' -> 1, 'B' -> 2, 'AA' -> 27 (para ordenar como en el Excel)."""
+
+    numero = 0
+
+    for letra in letras.upper():
+        numero = numero * 26 + (ord(letra) - 64)
+
+    return numero
+
+
 class PackingListGenerator:
 
     """
-    Ventana para escanear muchos QR de tarimas (con lector USB que
+    Ventana para escanear muchos QR de pallets (con lector USB que
     escribe como teclado + Enter), mostrarlos en pantalla, guardarlos
-    temporalmente en memoria y al final generar el Excel.
+    temporalmente en memoria, ver una vista previa del packing list
+    y al final generar un solo archivo Excel de dos hojas.
     """
 
     def __init__(
@@ -135,11 +193,18 @@ class PackingListGenerator:
         self.idioma = idioma
 
         # Lista temporal en memoria (se pierde al salir)
-        # Cada elemento: dict con los datos de la tarima y la hora
         self.escaneados = []
 
-        self.crear_interfaz()
+        # Columnas de la vista previa: las mismas de TABLA,
+        # ordenadas igual que en el Excel (por letra de columna)
+        self.campos_preview = [
+            campo for campo, _ in sorted(
+                TABLA["columnas"].items(),
+                key=lambda x: _indice_columna(x[1])
+            )
+        ]
 
+        self.crear_interfaz()
 
 
     def t(self, clave, **datos):
@@ -211,11 +276,7 @@ class PackingListGenerator:
             pady=10
         )
 
-        frame_scan.pack(
-            fill="x",
-            padx=20,
-            pady=6
-        )
+        frame_scan.pack(fill="x", padx=20, pady=6)
 
         tk.Label(
             frame_scan,
@@ -229,15 +290,9 @@ class PackingListGenerator:
             width=40
         )
 
-        self.entrada_scan.pack(
-            side="left",
-            padx=8
-        )
+        self.entrada_scan.pack(side="left", padx=8)
 
-        self.entrada_scan.bind(
-            "<Return>",
-            self.procesar_escaneo
-        )
+        self.entrada_scan.bind("<Return>", self.procesar_escaneo)
 
         self.etiqueta_estado = tk.Label(
             self.ventana,
@@ -249,7 +304,7 @@ class PackingListGenerator:
         self.etiqueta_estado.pack(pady=2)
 
         # -----------------------------------
-        # TABLA DE TARIMAS ESCANEADAS
+        # TABLA DE PALLETS ESCANEADOS
         # -----------------------------------
 
         frame_tabla = tk.LabelFrame(
@@ -259,12 +314,7 @@ class PackingListGenerator:
             pady=8
         )
 
-        frame_tabla.pack(
-            fill="both",
-            expand=True,
-            padx=20,
-            pady=4
-        )
+        frame_tabla.pack(fill="both", expand=True, padx=20, pady=4)
 
         columnas = (
             "n",
@@ -272,7 +322,6 @@ class PackingListGenerator:
             "destination",
             "packaging",
             "weight",
-            "lines",
             "status",
             "time"
         )
@@ -281,7 +330,7 @@ class PackingListGenerator:
             frame_tabla,
             columns=columnas,
             show="headings",
-            height=8,
+            height=6,
             selectmode="browse"
         )
 
@@ -291,7 +340,6 @@ class PackingListGenerator:
             "destination": (self.t("destination"), 100),
             "packaging": (self.t("packaging"), 130),
             "weight": (self.t("weight"), 100),
-            "lines": (self.t("lines"), 60),
             "status": (self.t("status"), 100),
             "time": (self.t("scanned_at"), 100),
         }
@@ -312,61 +360,45 @@ class PackingListGenerator:
         self.tabla.pack(side="left", fill="both", expand=True)
         barra.pack(side="right", fill="y")
 
-        self.tabla.bind(
-            "<<TreeviewSelect>>",
-            self.mostrar_detalle
-        )
-
         # -----------------------------------
-        # DETALLE DE LA TARIMA SELECCIONADA
+        # VISTA PREVIA DEL PACKING LIST
+        # (mismas columnas y filas que irán al Excel)
         # -----------------------------------
 
-        frame_detalle = tk.LabelFrame(
+        frame_preview = tk.LabelFrame(
             self.ventana,
-            text=self.t("items_of_pallet"),
+            text=self.t("packing_preview"),
             padx=8,
             pady=8
         )
 
-        frame_detalle.pack(
-            fill="both",
-            expand=True,
-            padx=20,
-            pady=4
-        )
+        frame_preview.pack(fill="both", expand=True, padx=20, pady=4)
 
-        columnas_det = (
-            "line",
-            "material",
-            "description",
-            "quantity",
-            "work_order"
-        )
-
-        self.tabla_detalle = ttk.Treeview(
-            frame_detalle,
-            columns=columnas_det,
+        self.tabla_preview = ttk.Treeview(
+            frame_preview,
+            columns=self.campos_preview,
             show="headings",
-            height=6
+            height=8
         )
 
-        encabezados_det = {
-            "line": (self.t("line"), 60),
-            "material": (self.t("material"), 160),
-            "description": (self.t("description"), 360),
-            "quantity": (self.t("quantity"), 100),
-            "work_order": (self.t("work_order"), 160),
-        }
+        for campo in self.campos_preview:
 
-        for clave, (texto, ancho) in encabezados_det.items():
+            self.tabla_preview.heading(campo, text=self.t(campo))
+            self.tabla_preview.column(campo, width=130, anchor="center")
 
-            self.tabla_detalle.heading(clave, text=texto)
-            self.tabla_detalle.column(clave, width=ancho, anchor="center")
+        barra_prev = ttk.Scrollbar(
+            frame_preview,
+            orient="vertical",
+            command=self.tabla_preview.yview
+        )
 
-        self.tabla_detalle.pack(fill="both", expand=True)
+        self.tabla_preview.configure(yscrollcommand=barra_prev.set)
+
+        self.tabla_preview.pack(side="left", fill="both", expand=True)
+        barra_prev.pack(side="right", fill="y")
 
         # -----------------------------------
-        # BOTONES
+        # TOTALES Y BOTONES
         # -----------------------------------
 
         self.etiqueta_total = tk.Label(
@@ -413,20 +445,20 @@ class PackingListGenerator:
 
 
     # ==================================================
-    # BÚSQUEDA DE LA TARIMA ESCANEADA
+    # BÚSQUEDA DEL PALLET ESCANEADO
     # ==================================================
 
-    def buscar_tarima(self, texto):
+    def buscar_pallet(self, texto):
 
         """
-        Intenta identificar la tarima a partir del texto del QR:
+        Intenta identificar el pallet a partir del texto del QR:
         1) coincide exactamente con pallets.pallet_id
         2) coincide exactamente con pallets.qr_data
         3) el texto contiene algún pallet_id existente
         Devuelve un dict o None.
         """
 
-        # El QR de tarimas es un JSON con la clave "pid".
+        # El QR de pallets es un JSON con la clave "pid".
         try:
 
             datos_qr = json.loads(texto)
@@ -449,12 +481,7 @@ class PackingListGenerator:
                     d.code,
                     p.packaging_type,
                     p.weight_lb,
-                    p.status,
-                    (
-                        SELECT COUNT(*)
-                        FROM pallet_items i
-                        WHERE i.pallet_record_id = p.id
-                    )
+                    p.status
                 FROM pallets p
                 JOIN destinations d
                     ON d.id = p.destination_id
@@ -499,39 +526,8 @@ class PackingListGenerator:
             "packaging": fila[2],
             "weight": fila[3],
             "status": fila[4],
-            "lines": fila[5],
             "time": self.hora_actual(),
         }
-
-
-    def obtener_items(self, pallet_id):
-
-        conexion = conectar()
-
-        try:
-
-            cursor = conexion.cursor()
-
-            cursor.execute("""
-                SELECT
-                    i.line_no,
-                    i.material,
-                    m.description,
-                    i.quantity,
-                    i.work_order
-                FROM pallets p
-                JOIN pallet_items i
-                    ON i.pallet_record_id = p.id
-                LEFT JOIN materials m
-                    ON m.material_number = i.material
-                WHERE p.pallet_id = ?
-                ORDER BY i.line_no
-            """, (pallet_id,))
-
-            return cursor.fetchall()
-
-        finally:
-            conexion.close()
 
 
     # ==================================================
@@ -552,9 +548,9 @@ class PackingListGenerator:
         if not texto:
             return
 
-        tarima = self.buscar_tarima(texto)
+        pallet = self.buscar_pallet(texto)
 
-        if tarima is None:
+        if pallet is None:
 
             self.mensaje(
                 self.t("qr_not_recognized", code=texto[:60]),
@@ -564,24 +560,47 @@ class PackingListGenerator:
             self.entrada_scan.focus_set()
             return
 
-        if tarima["pallet_id"] in self.ids_escaneados():
+        # --- PID repetido ---
+        pid_nuevo = str(pallet["pallet_id"]).strip().upper()
+
+        if pid_nuevo in [
+            str(p).strip().upper() for p in self.ids_escaneados()
+        ]:
 
             self.mensaje(
-                self.t("already_scanned", pid=tarima["pallet_id"]),
+                self.t("already_scanned", pid=pallet["pallet_id"]),
                 "orange"
             )
             self.ventana.bell()
             self.entrada_scan.focus_set()
             return
 
-        self.escaneados.append(tarima)
+        # --- Solo el destino del primer pallet escaneado ---
+        if self.escaneados:
 
-        self.refrescar_tabla(
-            seleccionar=tarima["pallet_id"]
-        )
+            destino_esperado = self.escaneados[0]["destination"]
+
+            if pallet["destination"] != destino_esperado:
+
+                self.mensaje(
+                    self.t(
+                        "wrong_destination",
+                        pid=pallet["pallet_id"],
+                        dest=pallet["destination"],
+                        expected=destino_esperado
+                    ),
+                    "red"
+                )
+                self.ventana.bell()
+                self.entrada_scan.focus_set()
+                return
+
+        self.escaneados.append(pallet)
+
+        self.refrescar_tabla(seleccionar=pallet["pallet_id"])
 
         self.mensaje(
-            self.t("added", pid=tarima["pallet_id"]),
+            self.t("added", pid=pallet["pallet_id"]),
             "green"
         )
 
@@ -597,21 +616,20 @@ class PackingListGenerator:
         for item in self.tabla.get_children():
             self.tabla.delete(item)
 
-        for n, t in enumerate(self.escaneados, start=1):
+        for n, p in enumerate(self.escaneados, start=1):
 
-            iid = self.tabla.insert(
+            self.tabla.insert(
                 "",
                 tk.END,
-                iid=t["pallet_id"],
+                iid=p["pallet_id"],
                 values=(
                     n,
-                    t["pallet_id"],
-                    t["destination"],
-                    t["packaging"],
-                    t["weight"],
-                    t["lines"],
-                    t["status"],
-                    t["time"]
+                    p["pallet_id"],
+                    p["destination"],
+                    p["packaging"],
+                    p["weight"],
+                    p["status"],
+                    p["time"]
                 )
             )
 
@@ -620,43 +638,68 @@ class PackingListGenerator:
             self.tabla.selection_set(seleccionar)
             self.tabla.see(seleccionar)
 
-        else:
-
-            self.mostrar_detalle()
-
         self.actualizar_total()
-
-
-    def mostrar_detalle(self, event=None):
-
-        for item in self.tabla_detalle.get_children():
-            self.tabla_detalle.delete(item)
-
-        seleccion = self.tabla.selection()
-
-        if not seleccion:
-            return
-
-        for fila in self.obtener_items(seleccion[0]):
-
-            self.tabla_detalle.insert(
-                "",
-                tk.END,
-                values=(
-                    fila[0],
-                    fila[1],
-                    fila[2] or "",
-                    fila[3],
-                    fila[4]
-                )
-            )
 
 
     def actualizar_total(self):
 
-        self.etiqueta_total.config(
-            text=self.t("pallets_scanned", n=len(self.escaneados))
+        """Refresca la vista previa del packing y la línea de totales."""
+
+        for item in self.tabla_preview.get_children():
+            self.tabla_preview.delete(item)
+
+        if not self.escaneados:
+
+            self.etiqueta_total.config(
+                text=self.t("pallets_scanned", n=0),
+                fg="black"
+            )
+            return
+
+        # Mismas filas que se escribirán en el Excel
+        filas = filas_packing(self.ids_escaneados())
+
+        for fila in filas:
+
+            self.tabla_preview.insert(
+                "",
+                tk.END,
+                values=[
+                    "" if fila[c] is None else fila[c]
+                    for c in self.campos_preview
+                ]
+            )
+
+        total_qty = sum(a_numero(f["quantity"]) for f in filas)
+
+        peso_total = sum(
+            a_numero(p["weight"]) for p in self.escaneados
         )
+
+        texto = self.t(
+            "preview_totals",
+            pallets=len(self.escaneados),
+            rows=len(filas),
+            qty=formatear_numero(total_qty),
+            weight=formatear_numero(peso_total)
+        )
+
+        color = "black"
+
+        if FILA_MAXIMA is not None:
+
+            capacidad = FILA_MAXIMA - TABLA["fila_inicial"] + 1
+
+            if len(filas) > capacidad:
+
+                texto += self.t(
+                    "preview_overflow",
+                    rows=len(filas),
+                    max=capacidad
+                )
+                color = "red"
+
+        self.etiqueta_total.config(text=texto, fg=color)
 
 
     # ==================================================
@@ -678,8 +721,8 @@ class PackingListGenerator:
         pid = seleccion[0]
 
         self.escaneados = [
-            t for t in self.escaneados
-            if t["pallet_id"] != pid
+            p for p in self.escaneados
+            if p["pallet_id"] != pid
         ]
 
         self.refrescar_tabla()
@@ -740,7 +783,7 @@ class PackingListGenerator:
 
         try:
 
-            packing = generar_excel_packing(
+            archivo = generar_excel_final(
                 carpeta,
                 self.ids_escaneados(),
                 ruta_plantilla,
@@ -773,7 +816,7 @@ class PackingListGenerator:
 
         messagebox.showinfo(
             self.t("export_done_title"),
-            str(packing)
+            str(archivo)
         )
 
         self.entrada_scan.focus_set()

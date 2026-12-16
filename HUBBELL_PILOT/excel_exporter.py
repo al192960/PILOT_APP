@@ -1,3 +1,4 @@
+import re
 from copy import copy
 from datetime import datetime
 from pathlib import Path
@@ -18,8 +19,6 @@ from database import (
 # CONFIGURACIÓN DE TU PLANTILLA  (EDITA ESTA SECCIÓN)
 # ==================================================
 
-# Tu archivo Excel ya preparado. Ponlo en la carpeta del proyecto
-# con este nombre, o cambia el nombre aquí.
 PLANTILLA_PACKING = (
     Path(__file__).resolve().parent / "packing_template.xlsx"
 )
@@ -28,56 +27,39 @@ PLANTILLA_PACKING = (
 HOJA_PLANTILLA = None
 
 # --------------------------------------------------
-# CELDAS FIJAS: un dato que va en una sola celda.
-# Formato:  "campo": "CELDA"
-#
-# Campos disponibles:
-#   "date"           fecha y hora de generación
-#   "user_name"      nombre del usuario que genera
-#   "user_id"        employee_id del usuario que genera
-#   "total_pallets"  cantidad de tarimas escaneadas
-#   "total_lines"    cantidad de líneas (materiales)
-#   "total_qty"      suma de cantidades
-#   "destination"    destino de la primera tarima
+# CELDAS FIJAS: "campo": "CELDA"
+#   "date", "user_name", "user_id", "total_pallets",
+#   "total_lines", "total_qty", "destination"
 # --------------------------------------------------
 CELDAS_FIJAS = {
-    "date": "H1",
-    "user_name": "H2",
-    "total_pallets": "H3",
-    # "destination": "B2",
+    "date": "J8",
+    "user_name": "J2",
+    "total_pallets": "G37",
+    "destination": "E7",
 }
 
 # --------------------------------------------------
-# TABLA: una fila por cada línea de cada tarima escaneada,
-# empezando en "fila_inicial" y hacia abajo.
-# Formato:  "campo": "COLUMNA"
-#
-# Campos disponibles:
+# TABLA: una fila por cada línea de cada pallet escaneado.
+# "campo": "COLUMNA"
 #   "pallet_id", "destination", "packaging", "weight",
 #   "line", "material", "description", "quantity",
 #   "work_order", "employee_id", "employee_name",
 #   "created_at", "printed_at", "status"
 # --------------------------------------------------
 TABLA = {
-    "fila_inicial": 6,
+    "fila_inicial": 11,
     "columnas": {
-        "pallet_id": "A",
+        "pallet_id": "B",
         "material": "C",
-        "description": "D",
         "quantity": "E",
-        "work_order": "F",
+        "work_order": "L",
         "destination": "G",
     },
 }
 
-# Si tu plantilla tiene espacio limitado (por ejemplo, hay un total
-# justo debajo de la tabla), pon aquí la última fila disponible.
-# Si hay más datos, avisa con un error en lugar de pisar tu formato.
-# None = sin límite.
-FILA_MAXIMA = None
+# Última fila disponible en la plantilla. None = sin límite.
+FILA_MAXIMA = 36
 
-# Copiar el formato (bordes, fuente, etc.) de la primera fila de la
-# tabla a las filas nuevas, para que todas se vean igual.
 COPIAR_ESTILO_FILAS = True
 
 
@@ -89,17 +71,12 @@ COPIAR_ESTILO_FILAS = True
 CONSULTA_ESCANEOS = """
     SELECT
         p.pallet_id,
-        p.status,
-        p.created_at,
-        p.printed_at,
         d.code,
         u.employee_id,
         u.name,
         p.packaging_type,
         p.weight_lb,
-        i.line_no,
         i.material,
-        m.description,
         i.quantity,
         i.work_order,
         p.qr_data
@@ -110,25 +87,18 @@ CONSULTA_ESCANEOS = """
         ON d.id = p.destination_id
     LEFT JOIN pallet_items i
         ON i.pallet_record_id = p.id
-    LEFT JOIN materials m
-        ON m.material_number = i.material
 """
 
-ORDEN_ESCANEOS = "ORDER BY p.id, i.line_no"
+ORDEN_ESCANEOS = "ORDER BY p.id"
 
 CAMPOS = [
     "pallet_id",
-    "status",
-    "created_at",
-    "printed_at",
     "destination",
     "employee_id",
     "employee_name",
     "packaging",
     "weight",
-    "line",
     "material",
-    "description",
     "quantity",
     "work_order",
     "qr_data",
@@ -138,9 +108,9 @@ CAMPOS = [
 def obtener_escaneos(pallet_ids=None):
 
     """
-    Si pallet_ids es None devuelve todas las tarimas.
-    Si recibe una lista, devuelve solo esas, en el mismo orden
-    en que fueron escaneadas.
+    Si pallet_ids es None devuelve todos los pallets.
+    Si recibe una lista, devuelve solo esos, en el mismo orden
+    en que fueron escaneados.
     """
 
     consulta = CONSULTA_ESCANEOS
@@ -174,18 +144,27 @@ def obtener_escaneos(pallet_ids=None):
     return filas
 
 
-# ==================================================
-# 1) LLENAR TU PLANTILLA
-# ==================================================
-
 def _a_diccionarios(registros):
 
     return [dict(zip(CAMPOS, fila)) for fila in registros]
 
 
-def _escribir(hoja, celda, valor):
+def filas_packing(pallet_ids):
 
-    """Escribe en una celda y da un error claro si está combinada."""
+    """
+    Devuelve las filas tal como se escribirán en la tabla del
+    packing list: lista de dicts con todos los campos.
+    Se usa también para la vista previa.
+    """
+
+    return _a_diccionarios(obtener_escaneos(pallet_ids))
+
+
+# ==================================================
+# 1) HOJA DEL PACKING LIST (plantilla)
+# ==================================================
+
+def _escribir(hoja, celda, valor):
 
     try:
         hoja[celda] = valor
@@ -196,117 +175,80 @@ def _escribir(hoja, celda, valor):
         )
 
 
-def generar_packing_desde_plantilla(
-    ruta_plantilla,
-    ruta_salida,
-    registros,
-    usuario=None
-):
+def _llenar_packing(wb, filas, usuario):
 
-    ruta_plantilla = Path(ruta_plantilla)
+    if HOJA_PLANTILLA is None:
+        hoja = wb.active
+    else:
+        if HOJA_PLANTILLA not in wb.sheetnames:
+            raise ValueError(
+                f"Sheet '{HOJA_PLANTILLA}' not found in the template."
+            )
+        hoja = wb[HOJA_PLANTILLA]
 
-    if not ruta_plantilla.exists():
-        raise FileNotFoundError(
-            f"Template not found: {ruta_plantilla}"
-        )
+    usuario = usuario or {}
 
-    if Path(ruta_salida).resolve() == ruta_plantilla.resolve():
-        raise ValueError(
-            "The output file must be different from the template."
-        )
+    # ---------- celdas fijas ----------
 
-    filas = _a_diccionarios(registros)
+    total_cantidad = sum((f["quantity"] or 0) for f in filas)
 
-    wb = load_workbook(ruta_plantilla)
+    valores_fijos = {
+        "date": datetime.now().strftime("%m/%d/%Y %H:%M"),
+        "user_name": usuario.get("name", ""),
+        "user_id": usuario.get("employee_id", ""),
+        "total_pallets": len({f["pallet_id"] for f in filas}),
+        "total_lines": sum(
+            1 for f in filas if f["material"] is not None
+        ),
+        "total_qty": total_cantidad,
+        "destination": filas[0]["destination"] if filas else "",
+    }
 
-    try:
+    for campo, celda in CELDAS_FIJAS.items():
 
-        if HOJA_PLANTILLA is None:
-            hoja = wb.active
-        else:
-            if HOJA_PLANTILLA not in wb.sheetnames:
-                raise ValueError(
-                    f"Sheet '{HOJA_PLANTILLA}' not found in the template."
-                )
-            hoja = wb[HOJA_PLANTILLA]
+        if campo not in valores_fijos:
+            raise ValueError(
+                f"Unknown fixed field '{campo}' in CELDAS_FIJAS."
+            )
 
-        usuario = usuario or {}
+        _escribir(hoja, celda, valores_fijos[campo])
 
-        # ---------- celdas fijas ----------
+    # ---------- tabla ----------
 
-        total_cantidad = sum(
-            (f["quantity"] or 0) for f in filas
-        )
+    fila_inicial = TABLA["fila_inicial"]
+    columnas = TABLA["columnas"]
 
-        valores_fijos = {
-            "date": datetime.now().strftime("%m/%d/%Y %H:%M"),
-            "user_name": usuario.get("name", ""),
-            "user_id": usuario.get("employee_id", ""),
-            "total_pallets": len({f["pallet_id"] for f in filas}),
-            "total_lines": sum(
-                1 for f in filas if f["material"] is not None
-            ),
-            "total_qty": total_cantidad,
-            "destination": filas[0]["destination"] if filas else "",
-        }
+    for campo in columnas:
+        if campo not in CAMPOS:
+            raise ValueError(
+                f"Unknown table field '{campo}' in TABLA."
+            )
 
-        for campo, celda in CELDAS_FIJAS.items():
+    if FILA_MAXIMA is not None:
 
-            if campo not in valores_fijos:
-                raise ValueError(
-                    f"Unknown fixed field '{campo}' in CELDAS_FIJAS."
-                )
+        ultima = fila_inicial + len(filas) - 1
 
-            _escribir(hoja, celda, valores_fijos[campo])
+        if ultima > FILA_MAXIMA:
+            raise ValueError(
+                f"The data needs rows up to {ultima}, but the "
+                f"template only allows up to row {FILA_MAXIMA}."
+            )
 
-        # ---------- tabla ----------
+    for i, fila in enumerate(filas):
 
-        fila_inicial = TABLA["fila_inicial"]
-        columnas = TABLA["columnas"]
+        numero_fila = fila_inicial + i
 
-        for campo in columnas:
-            if campo not in CAMPOS:
-                raise ValueError(
-                    f"Unknown table field '{campo}' in TABLA."
-                )
+        for campo, columna in columnas.items():
 
-        if FILA_MAXIMA is not None:
+            celda = hoja[f"{columna}{numero_fila}"]
 
-            ultima = fila_inicial + len(filas) - 1
+            if COPIAR_ESTILO_FILAS and numero_fila != fila_inicial:
+                origen = hoja[f"{columna}{fila_inicial}"]
+                if origen.has_style:
+                    celda._style = copy(origen._style)
 
-            if ultima > FILA_MAXIMA:
-                raise ValueError(
-                    f"The data needs rows up to {ultima}, but the "
-                    f"template only allows up to row {FILA_MAXIMA}."
-                )
-
-        for i, fila in enumerate(filas):
-
-            numero_fila = fila_inicial + i
-
-            for campo, columna in columnas.items():
-
-                celda = hoja[f"{columna}{numero_fila}"]
-
-                if (
-                    COPIAR_ESTILO_FILAS
-                    and numero_fila != fila_inicial
-                ):
-                    origen = hoja[f"{columna}{fila_inicial}"]
-                    if origen.has_style:
-                        celda._style = copy(origen._style)
-
-                valor = fila[campo]
-                celda.value = "" if valor is None else valor
-
-        agregar_hoja_transfer(wb, registros)
-
-        wb.save(ruta_salida)
-
-    finally:
-        wb.close()
-
-    return ruta_salida
+            valor = fila[campo]
+            celda.value = "" if valor is None else valor
 
 
 # ==================================================
@@ -429,23 +371,80 @@ def agregar_hoja_transfer(wb, registros):
 
 
 # ==================================================
-# 3) GENERAR EL ARCHIVO
+# 3) NOMBRE DEL ARCHIVO: fecha_consecutivo_destino_usuario
 # ==================================================
 
-def generar_excel_packing(
+def _limpiar_nombre(texto):
+
+    """Deja solo letras, números y guion (sin '_' para no romper el formato)."""
+
+    texto = re.sub(r"[^A-Za-z0-9-]+", "-", str(texto or "")).strip("-")
+
+    return texto or "NA"
+
+
+def _nombre_archivo(carpeta, destino, usuario):
+
+    fecha = datetime.now().strftime("%Y%m%d")
+
+    patron = re.compile(rf"^{fecha}_(\d+)_")
+
+    mayor = 0
+
+    for archivo in Path(carpeta).glob(f"{fecha}_*.xlsx"):
+
+        coincidencia = patron.match(archivo.name)
+
+        if coincidencia:
+            mayor = max(mayor, int(coincidencia.group(1)))
+
+    consecutivo = mayor + 1
+
+    usuario = usuario or {}
+
+    return Path(carpeta) / (
+        f"{fecha}_{consecutivo:03d}_"
+        f"{_limpiar_nombre(destino)}_"
+        f"{_limpiar_nombre(usuario.get('employee_id'))}.xlsx"
+    )
+
+
+# ==================================================
+# 4) GENERAR EL ARCHIVO ÚNICO (2 hojas)
+# ==================================================
+
+def generar_excel_final(
     carpeta,
     pallet_ids=None,
     ruta_plantilla=None,
     usuario=None
 ):
 
-    """Un solo Excel: tu plantilla llena + la hoja TRANSFER."""
+    ruta_plantilla = Path(ruta_plantilla or PLANTILLA_PACKING)
 
-    sello = datetime.now().strftime("%Y%m%d_%H%M%S")
+    if not ruta_plantilla.exists():
+        raise FileNotFoundError(
+            f"Template not found: {ruta_plantilla}"
+        )
 
-    return generar_packing_desde_plantilla(
-        ruta_plantilla or PLANTILLA_PACKING,
-        Path(carpeta) / f"packing_list_{sello}.xlsx",
-        obtener_escaneos(pallet_ids),
-        usuario
-    )
+    registros = obtener_escaneos(pallet_ids)
+
+    filas = _a_diccionarios(registros)
+
+    destino = filas[0]["destination"] if filas else ""
+
+    ruta_salida = _nombre_archivo(carpeta, destino, usuario)
+
+    wb = load_workbook(ruta_plantilla)
+
+    try:
+
+        _llenar_packing(wb, filas, usuario)
+        agregar_hoja_transfer(wb, registros)
+
+        wb.save(ruta_salida)
+
+    finally:
+        wb.close()
+
+    return ruta_salida

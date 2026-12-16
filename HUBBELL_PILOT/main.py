@@ -103,6 +103,141 @@ class PalletIDApp:
 
         self.cerrar_sesion()
 
+    def permiso_para_generar_packing_list(self):
+        
+        self.new_window = tk.Toplevel(self.ventana)
+
+        if not self.usuario_actual:
+            return False
+        etiqueta_usuario = tk.Label(
+            self.new_window,
+            text=tr(self.idioma, "employee_id"),
+            font=("Arial", 12)
+        )
+
+        etiqueta_usuario.pack()
+
+        entrada_usuario = tk.Entry(
+            self.new_window,
+            font=("Arial", 14),
+            justify="center",
+            width=25
+        )
+
+        entrada_usuario.pack(pady=6)
+
+        etiqueta_password = tk.Label(
+            self.new_window,
+            text=tr(self.idioma, "password"),
+            font=("Arial", 12)
+        )
+
+        etiqueta_password.pack()
+
+        entrada_password = tk.Entry(
+            self.new_window,
+            font=("Arial", 14),
+            justify="center",
+            width=25,
+            show="*"
+        )
+
+        entrada_password.pack(pady=6)
+
+
+        def login_permiso():
+
+
+            employee_id = (
+                entrada_usuario
+                .get()
+                .strip()
+            )
+
+            password = entrada_password.get()
+
+            if not employee_id or not password:
+
+                messagebox.showwarning(
+                    tr(
+                        self.idioma,
+                        "required_login_title"
+                    ),
+                    tr(
+                        self.idioma,
+                        "required_login_message"
+                    )
+                )
+
+                return
+
+            usuario = iniciar_sesion(
+                employee_id,
+                password
+            )
+
+            if usuario is None:
+
+                messagebox.showerror(
+                    tr(
+                        self.idioma,
+                        "login_error_title"
+                    ),
+                    tr(
+                        self.idioma,
+                        "login_error_message"
+                    )
+                )
+
+                entrada_password.delete(
+                    0,
+                    tk.END
+                )
+
+                entrada_password.focus_set()
+
+                return
+
+            
+
+            self.reiniciar_temporizador()
+            self.new_window.destroy()
+            self.mostrar_menu()
+            return self.usuario_actual.get("can_create_packing_list") == 1
+            
+            
+
+
+        boton_login = tk.Button(
+            self.new_window,
+            text=tr(
+                self.idioma,
+                "login_button"
+            ),
+            font=("Arial", 13, "bold"),
+            width=20,
+            height=2,
+            command=login_permiso
+        )
+
+        boton_login.pack(pady=16)
+
+
+        entrada_usuario.bind(
+            "<Return>",
+            lambda event:
+                entrada_password.focus_set()
+        )
+
+        entrada_password.bind(
+            "<Return>",
+            lambda event: login_permiso()
+        )
+
+        entrada_usuario.focus_set()
+
+        return self.usuario_actual.get("can_create_packing_list") == 1
+
 
     def mostrar_login(self):
 
@@ -390,17 +525,30 @@ class PalletIDApp:
             )
         ).pack(pady=6)
 
-        tk.Button(
-            self.ventana,
-            text=tr(
-                self.idioma,
-                "packing_list_generator"
-            ),
-            font=("Arial", 13, "bold"),
-            width=30,
-            height=2,
-            command=self.abrir_packing_list_generator
-        ).pack(pady=6)
+        if usuario["can_create_packing_list"] == 1:
+            tk.Button(
+                self.ventana,
+                text=tr(
+                    self.idioma,
+                    "packing_list_generator"
+                ),
+                font=("Arial", 13, "bold"),
+                width=30,
+                height=2,
+                command=self.abrir_packing_list_generator
+            ).pack(pady=6)
+        else:
+            tk.Button(
+                self.ventana,
+                text=tr(
+                    self.idioma,
+                    "packing_list_generator"
+                ),
+                font=("Arial", 13, "bold"),
+                width=30,
+                height=2,
+                command=self.permiso_para_generar_packing_list
+            ).pack(pady=6)
 
         if usuario["role"] == "ADMIN":
 
