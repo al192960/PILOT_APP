@@ -7,6 +7,7 @@ from zebra_printer import (
     TAMANO_4X6,
     obtener_tamano_etiqueta,
     datos_wo_fecha,
+    nombre_destino_etiqueta,
     texto_wo,
     texto_fecha
 )
@@ -214,6 +215,7 @@ def generar_etiqueta(
 
     work_orders, fecha = datos_wo_fecha(pid)
     fecha = texto_fecha(fecha)
+    destination = nombre_destino_etiqueta(destination)
 
     if obtener_tamano_etiqueta() == TAMANO_4X6:
 
