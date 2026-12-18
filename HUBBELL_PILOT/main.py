@@ -104,21 +104,34 @@ class PalletIDApp:
         self.cerrar_sesion()
 
     def permiso_para_generar_packing_list(self):
-        
-        self.new_window = tk.Toplevel(self.ventana)
 
-        if not self.usuario_actual:
-            return False
-        etiqueta_usuario = tk.Label(
-            self.new_window,
+        """
+        El usuario actual no tiene permiso: un administrador, o alguien
+        con permiso de packing list, escribe su ID y contraseña para
+        autorizar. Si es válido, se abre el packing list para el
+        usuario actual (no cambia la sesión).
+        """
+
+        ventana = tk.Toplevel(self.ventana)
+        ventana.title(tr(self.idioma, "authorize_title"))
+        ventana.resizable(False, False)
+        ventana.transient(self.ventana)
+
+        tk.Label(
+            ventana,
+            text=tr(self.idioma, "authorize_message"),
+            font=("Arial", 12),
+            justify="center"
+        ).pack(padx=25, pady=(18, 10))
+
+        tk.Label(
+            ventana,
             text=tr(self.idioma, "employee_id"),
             font=("Arial", 12)
-        )
-
-        etiqueta_usuario.pack()
+        ).pack()
 
         entrada_usuario = tk.Entry(
-            self.new_window,
+            ventana,
             font=("Arial", 14),
             justify="center",
             width=25
@@ -126,16 +139,14 @@ class PalletIDApp:
 
         entrada_usuario.pack(pady=6)
 
-        etiqueta_password = tk.Label(
-            self.new_window,
+        tk.Label(
+            ventana,
             text=tr(self.idioma, "password"),
             font=("Arial", 12)
-        )
-
-        etiqueta_password.pack()
+        ).pack()
 
         entrada_password = tk.Entry(
-            self.new_window,
+            ventana,
             font=("Arial", 14),
             justify="center",
             width=25,
@@ -144,99 +155,92 @@ class PalletIDApp:
 
         entrada_password.pack(pady=6)
 
+        def autorizar():
 
-        def login_permiso():
-
-
-            employee_id = (
-                entrada_usuario
-                .get()
-                .strip()
-            )
-
+            employee_id = entrada_usuario.get().strip()
             password = entrada_password.get()
 
             if not employee_id or not password:
 
                 messagebox.showwarning(
-                    tr(
-                        self.idioma,
-                        "required_login_title"
-                    ),
-                    tr(
-                        self.idioma,
-                        "required_login_message"
-                    )
+                    tr(self.idioma, "required_login_title"),
+                    tr(self.idioma, "required_login_message"),
+                    parent=ventana
                 )
-
                 return
 
-            usuario = iniciar_sesion(
-                employee_id,
-                password
-            )
+            autorizador = iniciar_sesion(employee_id, password)
 
-            if usuario is None:
+            if autorizador is None:
 
                 messagebox.showerror(
-                    tr(
-                        self.idioma,
-                        "login_error_title"
-                    ),
-                    tr(
-                        self.idioma,
-                        "login_error_message"
-                    )
+                    tr(self.idioma, "login_error_title"),
+                    tr(self.idioma, "login_error_message"),
+                    parent=ventana
                 )
 
-                entrada_password.delete(
-                    0,
-                    tk.END
-                )
-
+                entrada_password.delete(0, tk.END)
                 entrada_password.focus_set()
-
                 return
 
-            
+            if not (
+                autorizador["role"] == "ADMIN"
+                or autorizador["can_create_packing_list"]
+            ):
+
+                messagebox.showerror(
+                    tr(self.idioma, "authorize_title"),
+                    tr(self.idioma, "authorize_denied"),
+                    parent=ventana
+                )
+
+                entrada_password.delete(0, tk.END)
+                entrada_password.focus_set()
+                return
+
+            ventana.grab_release()
+            ventana.destroy()
 
             self.reiniciar_temporizador()
-            self.new_window.destroy()
-            self.mostrar_menu()
-            return self.usuario_actual.get("can_create_packing_list") == 1
-            
-            
+            self.abrir_packing_list_generator()
 
+        frame_botones = tk.Frame(ventana)
+        frame_botones.pack(pady=16)
 
-        boton_login = tk.Button(
-            self.new_window,
-            text=tr(
-                self.idioma,
-                "login_button"
-            ),
-            font=("Arial", 13, "bold"),
-            width=20,
+        tk.Button(
+            frame_botones,
+            text=tr(self.idioma, "authorize_button"),
+            font=("Arial", 12, "bold"),
+            width=14,
             height=2,
-            command=login_permiso
-        )
+            command=autorizar
+        ).pack(side="left", padx=8)
 
-        boton_login.pack(pady=16)
-
+        tk.Button(
+            frame_botones,
+            text=tr(self.idioma, "cancel"),
+            font=("Arial", 12),
+            width=12,
+            height=2,
+            command=ventana.destroy
+        ).pack(side="left", padx=8)
 
         entrada_usuario.bind(
             "<Return>",
-            lambda event:
-                entrada_password.focus_set()
+            lambda event: entrada_password.focus_set()
         )
 
         entrada_password.bind(
             "<Return>",
-            lambda event: login_permiso()
+            lambda event: autorizar()
         )
 
-        entrada_usuario.focus_set()
+        ventana.bind("<Escape>", lambda event: ventana.destroy())
 
-        return self.usuario_actual.get("can_create_packing_list") == 1
+        # La ventana queda al frente y bloquea el menú hasta cerrarla
+        ventana.update_idletasks()
+        ventana.grab_set()
+        entrada_usuario.focus_set()
 
 
     def mostrar_login(self):
@@ -525,7 +529,7 @@ class PalletIDApp:
             )
         ).pack(pady=6)
 
-        if usuario["can_create_packing_list"] == 1:
+        if usuario["can_create_packing_list"]:
             tk.Button(
                 self.ventana,
                 text=tr(
