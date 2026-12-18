@@ -3,7 +3,13 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from rutas import CARPETA_APP
-from zebra_printer import TAMANO_4X6, obtener_tamano_etiqueta
+from zebra_printer import (
+    TAMANO_4X6,
+    obtener_tamano_etiqueta,
+    datos_wo_fecha,
+    texto_wo,
+    texto_fecha
+)
 
 
 CARPETA_PROYECTO = CARPETA_APP
@@ -67,7 +73,9 @@ def _generar_etiqueta_4x6(
     packaging,
     weight_lb,
     employee_id,
-    ruta_qr
+    ruta_qr,
+    wo,
+    fecha
 ):
 
     ancho, alto = 1200, 1800
@@ -128,12 +136,14 @@ def _generar_etiqueta_4x6(
         ("DEST:", destination),
         ("PKG:", packaging),
         ("WT:", f"{weight_lb} LB"),
-        ("USER:", employee_id)
+        ("USER:", employee_id),
+        ("WO:", wo),
+        ("DATE:", fecha)
     )
 
     for numero, (campo, valor) in enumerate(datos):
 
-        y = 275 + numero * 95
+        y = 265 + numero * 80
 
         dibujo.text(
             (75, y),
@@ -149,7 +159,7 @@ def _generar_etiqueta_4x6(
             fill="black"
         )
 
-    qr_size = 1060
+    qr_size = 980
 
     qr = Image.open(
         ruta_qr
@@ -162,7 +172,7 @@ def _generar_etiqueta_4x6(
 
     imagen.paste(
         qr,
-        ((ancho - qr_size) // 2, 690)
+        ((ancho - qr_size) // 2, 770)
     )
 
     ruta_salida = CARPETA_LABELS / f"{pid}.png"
@@ -202,6 +212,9 @@ def generar_etiqueta(
             f"QR not found: {ruta_qr}"
         )
 
+    work_orders, fecha = datos_wo_fecha(pid)
+    fecha = texto_fecha(fecha)
+
     if obtener_tamano_etiqueta() == TAMANO_4X6:
 
         return _generar_etiqueta_4x6(
@@ -210,7 +223,9 @@ def generar_etiqueta(
             packaging,
             weight_lb,
             employee_id,
-            ruta_qr
+            ruta_qr,
+            texto_wo(work_orders, 21),
+            fecha
         )
 
     imagen = Image.new(
@@ -332,6 +347,34 @@ def generar_etiqueta(
     dibujo.text(
         (185, 360),
         str(employee_id),
+        font=FUENTE_VALOR,
+        fill="black"
+    )
+
+    dibujo.text(
+        (50, 425),
+        "WO:",
+        font=FUENTE_CAMPO,
+        fill="black"
+    )
+
+    dibujo.text(
+        (185, 425),
+        texto_wo(work_orders, 19),
+        font=FUENTE_VALOR,
+        fill="black"
+    )
+
+    dibujo.text(
+        (50, 490),
+        "DATE:",
+        font=FUENTE_CAMPO,
+        fill="black"
+    )
+
+    dibujo.text(
+        (185, 490),
+        fecha,
         font=FUENTE_VALOR,
         fill="black"
     )

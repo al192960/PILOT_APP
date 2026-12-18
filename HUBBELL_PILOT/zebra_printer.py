@@ -7,7 +7,11 @@ from pathlib import Path
 import qrcode
 
 from rutas import CARPETA_APP
-from database import obtener_configuracion, guardar_configuracion
+from database import (
+    conectar,
+    obtener_configuracion,
+    guardar_configuracion
+)
 
 
 # ==================================================
@@ -225,13 +229,15 @@ def _zpl_tarima_4x6(
     embalaje,
     peso,
     empleado,
-    qr_data
+    qr_data,
+    wo,
+    fecha
 ):
 
     """PID arriba, datos en medio y el QR grande abajo, centrado."""
 
     # Cantidad de módulos del QR, para usar el mayor tamaño que
-    # quepa en 700 puntos y centrarlo.
+    # quepa en 640 puntos y centrarlo.
     qr = qrcode.QRCode(
         error_correction=qrcode.constants.ERROR_CORRECT_M,
         border=0
@@ -239,10 +245,10 @@ def _zpl_tarima_4x6(
     qr.add_data(qr_data)
     qr.make(fit=True)
 
-    mag = max(1, min(10, 700 // qr.modules_count))
+    mag = max(1, min(10, 640 // qr.modules_count))
     lado = qr.modules_count * mag
     qr_x = (812 - lado) // 2
-    qr_y = 470 + (700 - lado) // 2
+    qr_y = 550 + (640 - lado) // 2
 
     # Los PID con división larga usan una letra más angosta.
     ancho_pid = min(84, 1300 // max(len(pid), 1))
@@ -252,13 +258,15 @@ def _zpl_tarima_4x6(
         ("Embalaje:", embalaje),
         ("Peso:", f"{peso} lb"),
         ("Empleado:", empleado),
+        ("WO:", wo),
+        ("Fecha:", fecha),
     )
 
     lineas = "".join(
         f"^FO50,{y}^A0N,50,50^FH\\^FD{titulo}^FS\n"
         f"^FO320,{y}^A0N,50,50^FH\\^FD{_escapar_zpl(valor)}^FS\n"
         for y, (titulo, valor) in zip(
-            range(185, 500, 65),
+            range(180, 540, 60),
             datos
         )
     )
@@ -279,6 +287,91 @@ def _zpl_tarima_4x6(
     )
 
 
+def texto_wo(work_orders, max_caracteres):
+
+    """
+    Une las WO distintas que quepan; las demás se cuentan.
+    Ej.: ["WO1", "WO2", "WO3"] -> "WO1, WO2 +1"
+    """
+
+    unicas = list(dict.fromkeys(
+        str(wo).strip() for wo in work_orders if str(wo).strip()
+    ))
+
+    if not unicas:
+        return ""
+
+    texto = unicas[0]
+    usadas = 1
+
+    for wo in unicas[1:]:
+
+        resto = len(unicas) - usadas - 1
+        extra = f" +{resto}" if resto else ""
+
+        if len(f"{texto}, {wo}{extra}") > max_caracteres:
+            break
+
+        texto = f"{texto}, {wo}"
+        usadas += 1
+
+    if usadas < len(unicas):
+        texto += f" +{len(unicas) - usadas}"
+
+    return texto
+
+
+def datos_wo_fecha(pid):
+
+    """
+    WO de la tarima y fecha/hora en que se generó su PID.
+    Al reimprimir se conserva la fecha original. Si el PID no
+    existe (etiqueta de prueba), usa la fecha y hora actuales.
+    """
+
+    conexion = conectar()
+
+    try:
+
+        fila = conexion.execute("""
+            SELECT id, printed_at, created_at
+            FROM pallets
+            WHERE pallet_id = ?
+        """, (
+            pid,
+        )).fetchone()
+
+        if fila is None:
+            return [], datetime.now()
+
+        work_orders = [
+            wo for (wo,) in conexion.execute("""
+                SELECT work_order
+                FROM pallet_items
+                WHERE pallet_record_id = ?
+                ORDER BY line_no
+            """, (
+                fila[0],
+            ))
+        ]
+
+    finally:
+
+        conexion.close()
+
+    try:
+        fecha = datetime.fromisoformat(fila[1] or fila[2])
+    except (TypeError, ValueError):
+        fecha = datetime.now()
+
+    return work_orders, fecha
+
+
+def texto_fecha(fecha):
+
+    return fecha.strftime("%m/%d/%Y %H:%M")
+
+
 def zpl_tarima(
     pid,
     destino,
@@ -286,8 +379,12 @@ def zpl_tarima(
     peso_lb,
     empleado,
     qr_data,
-    tamano=TAMANO_4X2
+    tamano=TAMANO_4X2,
+    work_orders=(),
+    fecha=None
 ):
+
+    fecha = texto_fecha(fecha or datetime.now())
 
     if tamano == TAMANO_4X6:
 
@@ -297,7 +394,9 @@ def zpl_tarima(
             embalaje,
             f"{float(peso_lb):g}",
             empleado,
-            qr_data
+            qr_data,
+            texto_wo(work_orders, 21),
+            fecha
         )
 
     mag = _magnificacion_qr(qr_data)
@@ -315,6 +414,9 @@ def zpl_tarima(
         f"^FO350,150^A0N,36,36^FH\\^FD{_escapar_zpl(embalaje)}^FS\n"
         f"^FO350,200^A0N,36,36^FH\\^FDPeso: {peso} lb^FS\n"
         f"^FO350,250^A0N,36,36^FH\\^FDEmp: {_escapar_zpl(empleado)}^FS\n"
+        f"^FO350,300^A0N,36,36^FH\\^FDWO: "
+        f"{_escapar_zpl(texto_wo(work_orders, 19))}^FS\n"
+        f"^FO350,350^A0N,36,36^FH\\^FD{fecha}^FS\n"
         "^XZ"
     )
 
@@ -333,6 +435,8 @@ def imprimir_etiqueta_pid(
     Lanza excepción si falla el modo real.
     """
 
+    work_orders, fecha = datos_wo_fecha(pid)
+
     zpl = zpl_tarima(
         pid,
         destino,
@@ -340,7 +444,9 @@ def imprimir_etiqueta_pid(
         peso_lb,
         empleado,
         qr_data,
-        obtener_tamano_etiqueta()
+        obtener_tamano_etiqueta(),
+        work_orders,
+        fecha
     )
 
     return imprimir_zpl(zpl, nombre=pid)
@@ -355,7 +461,8 @@ def imprimir_etiqueta_prueba(modo, ip, tamano):
 
     zpl = zpl_tarima(
         "PRUEBA-0001", "TEST", "Pallet", 1, "TEST", "PRUEBA-0001",
-        tamano
+        tamano,
+        ["TEST"]
     )
 
     if modo == MODO_REAL:
