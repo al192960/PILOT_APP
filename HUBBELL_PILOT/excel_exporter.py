@@ -30,11 +30,12 @@ HOJA_PLANTILLA = None
 # --------------------------------------------------
 # CELDAS FIJAS: "campo": "CELDA"
 #   "date", "user_name", "user_id", "total_pallets",
-#   "total_lines", "total_qty", "destination"
+#   "total_lines", "total_qty", "destination", "num_tlal"
 # --------------------------------------------------
 CELDAS_FIJAS = {
-    "date": "J8",
-    "user_name": "J2",
+    "date": "K8",
+    "user_name": "K2",
+    "num_tlal": "K5",
     "total_pallets": "G37",
     "destination": "E7",
 }
@@ -45,7 +46,9 @@ CELDAS_FIJAS = {
 #   "pallet_id", "destination", "packaging", "weight",
 #   "line", "material", "description", "quantity",
 #   "work_order", "employee_id", "employee_name",
-#   "created_at", "printed_at", "status"
+#   "created_at", "printed_at", "status",
+#   "uom"           unidad de medida (UNIDAD_MEDIDA) en todas
+#   "pallet_count"  un 1 en la primera fila de cada pallet
 # --------------------------------------------------
 TABLA = {
     "fila_inicial": 11,
@@ -53,10 +56,16 @@ TABLA = {
         "pallet_id": "B",
         "material": "C",
         "quantity": "E",
+        "uom": "F",
+        "packaging": "G",
+        "pallet_count": "H",
         "work_order": "L",
-        "destination": "G",
     },
 }
+
+UNIDAD_MEDIDA = "EA"
+
+CAMPOS_CALCULADOS = ("uom", "pallet_count")
 
 # Última fila disponible en la plantilla. None = sin límite.
 FILA_MAXIMA = 36
@@ -160,7 +169,28 @@ def filas_packing(pallet_ids):
     Se usa también para la vista previa.
     """
 
-    return _a_diccionarios(obtener_escaneos(pallet_ids))
+    return _calcular_campos(
+        _a_diccionarios(obtener_escaneos(pallet_ids))
+    )
+
+
+def _calcular_campos(filas):
+
+    """Agrega "uom" y "pallet_count" (1 solo en la primera fila de cada pallet)."""
+
+    vistos = set()
+
+    for fila in filas:
+
+        fila["uom"] = UNIDAD_MEDIDA
+
+        if fila["pallet_id"] in vistos:
+            fila["pallet_count"] = None
+        else:
+            fila["pallet_count"] = 1
+            vistos.add(fila["pallet_id"])
+
+    return filas
 
 
 # ==================================================
@@ -178,7 +208,7 @@ def _escribir(hoja, celda, valor):
         )
 
 
-def _llenar_packing(wb, filas, usuario):
+def _llenar_packing(wb, filas, usuario, num_tlal=""):
 
     if HOJA_PLANTILLA is None:
         hoja = wb.active
@@ -205,6 +235,7 @@ def _llenar_packing(wb, filas, usuario):
         ),
         "total_qty": total_cantidad,
         "destination": filas[0]["destination"] if filas else "",
+        "num_tlal": num_tlal,
     }
 
     for campo, celda in CELDAS_FIJAS.items():
@@ -222,7 +253,7 @@ def _llenar_packing(wb, filas, usuario):
     columnas = TABLA["columnas"]
 
     for campo in columnas:
-        if campo not in CAMPOS:
+        if campo not in (*CAMPOS, *CAMPOS_CALCULADOS):
             raise ValueError(
                 f"Unknown table field '{campo}' in TABLA."
             )
@@ -331,12 +362,13 @@ def agregar_hoja_transfer(wb, registros):
 
     hoja.append([titulo for titulo, _ in COLUMNAS_TRANSFER])
 
-    for numero, fila in enumerate(filas, start=1):
+    for fila in filas:
 
         batch = fila["batch"] or ""
 
+        # La columna Line siempre va vacía
         hoja.append([
-            numero,
+            None,
             fila["material"],
             "",
             "",
@@ -422,7 +454,8 @@ def generar_excel_final(
     carpeta,
     pallet_ids=None,
     ruta_plantilla=None,
-    usuario=None
+    usuario=None,
+    num_tlal=""
 ):
 
     ruta_plantilla = Path(ruta_plantilla or PLANTILLA_PACKING)
@@ -434,7 +467,7 @@ def generar_excel_final(
 
     registros = obtener_escaneos(pallet_ids)
 
-    filas = _a_diccionarios(registros)
+    filas = _calcular_campos(_a_diccionarios(registros))
 
     destino = filas[0]["destination"] if filas else ""
 
@@ -444,7 +477,7 @@ def generar_excel_final(
 
     try:
 
-        _llenar_packing(wb, filas, usuario)
+        _llenar_packing(wb, filas, usuario, num_tlal)
         agregar_hoja_transfer(wb, registros)
 
         wb.save(ruta_salida)
