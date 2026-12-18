@@ -362,12 +362,13 @@ def agregar_hoja_transfer(wb, registros):
 
     hoja.append([titulo for titulo, _ in COLUMNAS_TRANSFER])
 
-    for numero, fila in enumerate(filas, start=1):
+    for fila in filas:
 
         batch = fila["batch"] or ""
 
+        # La columna Line siempre va vacía
         hoja.append([
-            numero,
+            None,
             fila["material"],
             "",
             "",
