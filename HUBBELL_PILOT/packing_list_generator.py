@@ -64,6 +64,10 @@ TEXTOS = {
         "select_folder": "Select destination folder",
         "export_error_title": "Export error",
         "cannot_write": "Cannot write the file. Close it in Excel and try again.",
+        "num_tlal": "NUM. TLAL:",
+        "num_tlal_required": "Enter the NUM. TLAL first.",
+        "uom": "UoM",
+        "pallet_count": "Pallets",
         "no_sloc": (
             "No SLoc is configured for: {destinations}.\n"
             "An administrator can add it in "
@@ -123,6 +127,10 @@ TEXTOS = {
         "select_folder": "Selecciona la carpeta de destino",
         "export_error_title": "Error al exportar",
         "cannot_write": "No se puede escribir el archivo. Ciérralo en Excel e inténtalo de nuevo.",
+        "num_tlal": "NUM. TLAL:",
+        "num_tlal_required": "Primero escribe el NUM. TLAL.",
+        "uom": "Unidad",
+        "pallet_count": "Pallets",
         "no_sloc": (
             "No hay SLoc configurado para: {destinations}.\n"
             "Un administrador puede agregarlo en "
@@ -277,6 +285,27 @@ class PackingListGenerator:
         )
 
         frame_scan.pack(fill="x", padx=20, pady=6)
+
+        # Obligatorio antes de escanear; va en la celda K5
+        tk.Label(
+            frame_scan,
+            text=self.t("num_tlal"),
+            font=("Arial", 12, "bold")
+        ).pack(side="left", padx=8)
+
+        self.entrada_tlal = tk.Entry(
+            frame_scan,
+            font=("Arial", 16),
+            width=14,
+            justify="center"
+        )
+
+        self.entrada_tlal.pack(side="left", padx=8)
+
+        self.entrada_tlal.bind(
+            "<Return>",
+            lambda event: self.entrada_scan.focus_set()
+        )
 
         tk.Label(
             frame_scan,
@@ -441,7 +470,26 @@ class PackingListGenerator:
         ).pack(pady=6)
 
         self.actualizar_total()
-        self.entrada_scan.focus_set()
+        self.entrada_tlal.focus_set()
+
+
+    def num_tlal(self):
+
+        return self.entrada_tlal.get().strip().upper()
+
+
+    def pedir_num_tlal(self):
+
+        """Si falta el NUM. TLAL, avisa y lo enfoca. Devuelve True si falta."""
+
+        if self.num_tlal():
+            return False
+
+        self.mensaje(self.t("num_tlal_required"), "red")
+        self.ventana.bell()
+        self.entrada_tlal.focus_set()
+
+        return True
 
 
     # ==================================================
@@ -540,6 +588,9 @@ class PackingListGenerator:
 
 
     def procesar_escaneo(self, event=None):
+
+        if self.pedir_num_tlal():
+            return
 
         texto = self.entrada_scan.get().strip()
 
@@ -753,6 +804,14 @@ class PackingListGenerator:
 
     def generar_excels(self):
 
+        if self.pedir_num_tlal():
+
+            messagebox.showwarning(
+                self.t("export_error_title"),
+                self.t("num_tlal_required")
+            )
+            return
+
         if not self.escaneados:
 
             messagebox.showwarning(
@@ -787,7 +846,8 @@ class PackingListGenerator:
                 carpeta,
                 self.ids_escaneados(),
                 ruta_plantilla,
-                self.usuario_actual
+                self.usuario_actual,
+                self.num_tlal()
             )
 
         except PermissionError:
