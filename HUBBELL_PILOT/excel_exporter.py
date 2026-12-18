@@ -33,8 +33,8 @@ HOJA_PLANTILLA = None
 #   "total_lines", "total_qty", "destination"
 # --------------------------------------------------
 CELDAS_FIJAS = {
-    "date": "J8",
-    "user_name": "J2",
+    "date": "K8",
+    "user_name": "K2",
     "total_pallets": "G37",
     "destination": "E7",
 }

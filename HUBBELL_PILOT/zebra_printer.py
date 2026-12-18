@@ -234,7 +234,7 @@ def _zpl_tarima_4x6(
     fecha
 ):
 
-    """PID arriba, datos en medio y el QR grande abajo, centrado."""
+    """Destino arriba, datos en medio y el QR grande abajo, centrado."""
 
     # Cantidad de módulos del QR, para usar el mayor tamaño que
     # quepa en 640 puntos y centrarlo.
@@ -250,11 +250,12 @@ def _zpl_tarima_4x6(
     qr_x = (812 - lado) // 2
     qr_y = 550 + (640 - lado) // 2
 
-    # Los PID con división larga usan una letra más angosta.
-    ancho_pid = min(84, 1300 // max(len(pid), 1))
+    # Textos largos usan una letra más angosta para caber.
+    ancho_destino = min(150, 1290 // max(len(destino), 1))
+    ancho_pid = min(50, 783 // max(len(pid), 1))
 
     datos = (
-        ("Destino:", destino),
+        ("PID:", pid),
         ("Embalaje:", embalaje),
         ("Peso:", f"{peso} lb"),
         ("Empleado:", empleado),
@@ -264,9 +265,10 @@ def _zpl_tarima_4x6(
 
     lineas = "".join(
         f"^FO50,{y}^A0N,50,50^FH\\^FD{titulo}^FS\n"
-        f"^FO320,{y}^A0N,50,50^FH\\^FD{_escapar_zpl(valor)}^FS\n"
+        f"^FO320,{y}^A0N,50,{ancho_pid if titulo == 'PID:' else 50}"
+        f"^FH\\^FD{_escapar_zpl(valor)}^FS\n"
         for y, (titulo, valor) in zip(
-            range(180, 540, 60),
+            range(215, 550, 55),
             datos
         )
     )
@@ -277,9 +279,9 @@ def _zpl_tarima_4x6(
         "^PW812\n"
         "^LL1218\n"
         "^LH0,0\n"
-        f"^FO20,50^A0N,90,{ancho_pid}^FB772,1,0,C"
-        f"^FH\\^FD{_escapar_zpl(pid)}^FS\n"
-        "^FO40,155^GB732,4,4^FS\n"
+        f"^FO20,35^A0N,150,{ancho_destino}^FB772,1,0,C"
+        f"^FH\\^FD{_escapar_zpl(destino)}^FS\n"
+        "^FO40,195^GB732,4,4^FS\n"
         f"{lineas}"
         f"^FO{qr_x},{qr_y}^BQN,2,{mag}"
         f"^FH\\^FDMA,{_escapar_zpl(qr_data)}^FS\n"
@@ -290,8 +292,8 @@ def _zpl_tarima_4x6(
 def texto_wo(work_orders, max_caracteres):
 
     """
-    Une las WO distintas que quepan; las demás se cuentan.
-    Ej.: ["WO1", "WO2", "WO3"] -> "WO1, WO2 +1"
+    Una o dos WO distintas se muestran; con más de dos, "MIXTO".
+    Si dos no caben, se muestra la primera y "+1".
     """
 
     unicas = list(dict.fromkeys(
@@ -300,6 +302,9 @@ def texto_wo(work_orders, max_caracteres):
 
     if not unicas:
         return ""
+
+    if len(unicas) > 2:
+        return "MIXTO"
 
     texto = unicas[0]
     usadas = 1
@@ -402,6 +407,10 @@ def zpl_tarima(
     mag = _magnificacion_qr(qr_data)
     peso = f"{float(peso_lb):g}"
 
+    # Textos largos usan una letra más angosta para caber.
+    ancho_destino = min(85, 730 // max(len(destino), 1))
+    ancho_pid = min(36, 733 // max(len(pid), 1))
+
     return (
         "^XA\n"
         "^CI28\n"
@@ -409,14 +418,15 @@ def zpl_tarima(
         "^LL406\n"
         "^LH0,0\n"
         f"^FO20,20^BQN,2,{mag}^FH\\^FDMA,{_escapar_zpl(qr_data)}^FS\n"
-        f"^FO350,25^A0N,48,48^FH\\^FD{_escapar_zpl(pid)}^FS\n"
-        f"^FO350,100^A0N,36,36^FH\\^FDDestino: {_escapar_zpl(destino)}^FS\n"
-        f"^FO350,150^A0N,36,36^FH\\^FD{_escapar_zpl(embalaje)}^FS\n"
+        f"^FO350,15^A0N,85,{ancho_destino}"
+        f"^FH\\^FD{_escapar_zpl(destino)}^FS\n"
+        f"^FO350,110^A0N,36,{ancho_pid}^FH\\^FD{_escapar_zpl(pid)}^FS\n"
+        f"^FO350,155^A0N,36,36^FH\\^FD{_escapar_zpl(embalaje)}^FS\n"
         f"^FO350,200^A0N,36,36^FH\\^FDPeso: {peso} lb^FS\n"
-        f"^FO350,250^A0N,36,36^FH\\^FDEmp: {_escapar_zpl(empleado)}^FS\n"
-        f"^FO350,300^A0N,36,36^FH\\^FDWO: "
+        f"^FO350,245^A0N,36,36^FH\\^FDEmp: {_escapar_zpl(empleado)}^FS\n"
+        f"^FO350,290^A0N,36,36^FH\\^FDWO: "
         f"{_escapar_zpl(texto_wo(work_orders, 19))}^FS\n"
-        f"^FO350,350^A0N,36,36^FH\\^FD{fecha}^FS\n"
+        f"^FO350,335^A0N,36,36^FH\\^FD{fecha}^FS\n"
         "^XZ"
     )
 

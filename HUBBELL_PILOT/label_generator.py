@@ -96,8 +96,8 @@ def _generar_etiqueta_4x6(
         width=4
     )
 
-    # Reducir la letra si el PID no cabe
-    tamano_pid = 120
+    # Destino arriba, grande. Se reduce la letra si no cabe.
+    tamano_pid = 190
 
     while True:
 
@@ -107,7 +107,7 @@ def _generar_etiqueta_4x6(
         )
 
         ancho_pid = dibujo.textlength(
-            pid,
+            destination,
             font=fuente_pid
         )
 
@@ -117,8 +117,8 @@ def _generar_etiqueta_4x6(
         tamano_pid -= 5
 
     dibujo.text(
-        ((ancho - ancho_pid) // 2, 60),
-        pid,
+        ((ancho - ancho_pid) // 2, 20),
+        destination,
         font=fuente_pid,
         fill="black"
     )
@@ -133,7 +133,7 @@ def _generar_etiqueta_4x6(
     fuente_valor = cargar_fuente("arial.ttf", 64)
 
     datos = (
-        ("DEST:", destination),
+        ("PID:", pid),
         ("PKG:", packaging),
         ("WT:", f"{weight_lb} LB"),
         ("USER:", employee_id),
@@ -257,9 +257,10 @@ def generar_etiqueta(
     # PID
     # -----------------------------------
 
+    # Arriba va el destino, para identificarlo a primera vista
     bbox = dibujo.textbbox(
         (0, 0),
-        pid,
+        destination,
         font=FUENTE_PID
     )
 
@@ -273,7 +274,7 @@ def generar_etiqueta(
 
     dibujo.text(
         (x_pid, 30),
-        pid,
+        destination,
         font=FUENTE_PID,
         fill="black"
     )
@@ -297,14 +298,14 @@ def generar_etiqueta(
 
     dibujo.text(
         (50, 165),
-        "DEST:",
+        "PID:",
         font=FUENTE_CAMPO,
         fill="black"
     )
 
     dibujo.text(
         (185, 165),
-        str(destination),
+        str(pid),
         font=FUENTE_VALOR,
         fill="black"
     )
