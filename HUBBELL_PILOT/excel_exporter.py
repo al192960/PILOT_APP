@@ -49,6 +49,7 @@ CELDAS_FIJAS = {
 #   "created_at", "printed_at", "status",
 #   "uom"           unidad de medida (UNIDAD_MEDIDA) en todas
 #   "pallet_count"  un 1 en la primera fila de cada pallet
+#   "pallet_weight" el peso, en la misma fila que el 1
 # --------------------------------------------------
 TABLA = {
     "fila_inicial": 11,
@@ -59,13 +60,14 @@ TABLA = {
         "uom": "F",
         "packaging": "G",
         "pallet_count": "H",
+        "pallet_weight": "I",
         "work_order": "L",
     },
 }
 
 UNIDAD_MEDIDA = "EA"
 
-CAMPOS_CALCULADOS = ("uom", "pallet_count")
+CAMPOS_CALCULADOS = ("uom", "pallet_count", "pallet_weight")
 
 # Última fila disponible en la plantilla. None = sin límite.
 FILA_MAXIMA = 36
@@ -176,7 +178,10 @@ def filas_packing(pallet_ids):
 
 def _calcular_campos(filas):
 
-    """Agrega "uom" y "pallet_count" (1 solo en la primera fila de cada pallet)."""
+    """
+    Agrega "uom", y en la primera fila de cada pallet
+    "pallet_count" (1) y "pallet_weight" (peso).
+    """
 
     vistos = set()
 
@@ -186,8 +191,10 @@ def _calcular_campos(filas):
 
         if fila["pallet_id"] in vistos:
             fila["pallet_count"] = None
+            fila["pallet_weight"] = None
         else:
             fila["pallet_count"] = 1
+            fila["pallet_weight"] = fila["weight"]
             vistos.add(fila["pallet_id"])
 
     return filas

@@ -289,11 +289,26 @@ def _zpl_tarima_4x6(
     )
 
 
+# Nombre del destino que se imprime en la etiqueta.
+# Los códigos que no estén aquí se imprimen tal cual.
+NOMBRES_DESTINO_ETIQUETA = {
+    "LEED": "LEEDS",
+    "CENT": "CENTRALIA",
+}
+
+
+def nombre_destino_etiqueta(codigo):
+
+    codigo = str(codigo).strip()
+
+    return NOMBRES_DESTINO_ETIQUETA.get(codigo.upper(), codigo)
+
+
 def texto_wo(work_orders, max_caracteres):
 
     """
-    Una o dos WO distintas se muestran; con más de dos, "MIXTO".
-    Si dos no caben, se muestra la primera y "+1".
+    Una sola WO se muestra; con más de una, "CONCENTRADO".
+    Si la WO es más larga que max_caracteres, se recorta.
     """
 
     unicas = list(dict.fromkeys(
@@ -303,27 +318,10 @@ def texto_wo(work_orders, max_caracteres):
     if not unicas:
         return ""
 
-    if len(unicas) > 2:
-        return "MIXTO"
+    if len(unicas) > 1:
+        return "CONCENTRADO"
 
-    texto = unicas[0]
-    usadas = 1
-
-    for wo in unicas[1:]:
-
-        resto = len(unicas) - usadas - 1
-        extra = f" +{resto}" if resto else ""
-
-        if len(f"{texto}, {wo}{extra}") > max_caracteres:
-            break
-
-        texto = f"{texto}, {wo}"
-        usadas += 1
-
-    if usadas < len(unicas):
-        texto += f" +{len(unicas) - usadas}"
-
-    return texto
+    return unicas[0][:max_caracteres]
 
 
 def datos_wo_fecha(pid):
@@ -390,6 +388,7 @@ def zpl_tarima(
 ):
 
     fecha = texto_fecha(fecha or datetime.now())
+    destino = nombre_destino_etiqueta(destino)
 
     if tamano == TAMANO_4X6:
 

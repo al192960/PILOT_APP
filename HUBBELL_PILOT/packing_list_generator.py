@@ -68,6 +68,7 @@ TEXTOS = {
         "num_tlal_required": "Enter the NUM. TLAL first.",
         "uom": "UoM",
         "pallet_count": "Pallets",
+        "pallet_weight": "Weight (lb)",
         "no_sloc": (
             "No SLoc is configured for: {destinations}.\n"
             "An administrator can add it in "
@@ -131,6 +132,7 @@ TEXTOS = {
         "num_tlal_required": "Primero escribe el NUM. TLAL.",
         "uom": "Unidad",
         "pallet_count": "Pallets",
+        "pallet_weight": "Peso (lb)",
         "no_sloc": (
             "No hay SLoc configurado para: {destinations}.\n"
             "Un administrador puede agregarlo en "
