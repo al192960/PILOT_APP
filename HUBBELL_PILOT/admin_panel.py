@@ -12,6 +12,7 @@ from database import (
     obtener_transferencias,
     guardar_transferencia,
     cambiar_estado_destino,
+    obtener_valor_transferencia,
     CLAVES_TRANSFERENCIA
 )
 
@@ -352,8 +353,8 @@ class AdminPanel:
         )
 
         etiquetas = (
-            "SLoc",
-            "Plnt"
+            "Plnt",
+            "SLoc Transfer"
         )
 
         self.entradas_transfer_fijas = {}
@@ -385,7 +386,7 @@ class AdminPanel:
 
             entrada.insert(
                 0,
-                obtener_configuracion(clave) or ""
+                obtener_valor_transferencia(clave)
             )
 
             self.entradas_transfer_fijas[clave] = entrada
@@ -440,8 +441,7 @@ class AdminPanel:
 
         for columna, clave in enumerate((
             "transfer_destination",
-            "sloc_transfer",
-            "transfer_batch"
+            "transfer_sloc"
         )):
 
             tk.Label(
@@ -474,7 +474,7 @@ class AdminPanel:
             command=self.guardar_transfer_destino
         ).grid(
             row=1,
-            column=3,
+            column=2,
             padx=8
         )
 
@@ -485,7 +485,7 @@ class AdminPanel:
             command=self.cargar_transferencias
         ).grid(
             row=1,
-            column=4,
+            column=3,
             padx=8
         )
 
@@ -501,8 +501,7 @@ class AdminPanel:
 
         columnas = (
             ("destination", "transfer_destination"),
-            ("sloc", "sloc_transfer"),
-            ("batch", "transfer_batch"),
+            ("sloc", "transfer_sloc"),
             ("active", "active")
         )
 
@@ -569,7 +568,7 @@ class AdminPanel:
             *self.tabla_transfers.get_children()
         )
 
-        for codigo, sloc, batch, activo in obtener_transferencias():
+        for codigo, sloc, activo in obtener_transferencias():
 
             fila = self.tabla_transfers.insert(
                 "",
@@ -577,17 +576,16 @@ class AdminPanel:
                 values=(
                     codigo,
                     sloc,
-                    batch,
                     tr(self.idioma, "yes" if activo else "no")
                 )
             )
 
             # Se guardan aparte porque la tabla convierte
             # textos como 0001 en números.
-            self.transferencias[fila] = (codigo, sloc, batch)
+            self.transferencias[fila] = (codigo, sloc)
 
         self.llenar_entradas_transfer(
-            ("", "", "")
+            ("", "")
         )
 
 
@@ -607,12 +605,12 @@ class AdminPanel:
 
     def guardar_transfer_destino(self):
 
-        codigo, sloc, batch = (
+        codigo, sloc = (
             entrada.get().strip()
             for entrada in self.entradas_transfer
         )
 
-        if not codigo or not batch:
+        if not codigo or not sloc:
 
             messagebox.showwarning(
                 tr(self.idioma, "transfers_tab"),
@@ -623,8 +621,7 @@ class AdminPanel:
 
         guardar_transferencia(
             codigo,
-            sloc,
-            batch
+            sloc
         )
 
         self.cargar_transferencias()

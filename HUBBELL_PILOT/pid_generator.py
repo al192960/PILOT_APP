@@ -375,6 +375,15 @@ class PIDGenerator:
             column=3
         )
 
+        tk.Label(
+            encabezados,
+            text=tr(self.idioma, "batch_optional"),
+            width=18
+        ).grid(
+            row=0,
+            column=4
+        )
+
         # -----------------------------------
         # ÁREA SCROLL
         # -----------------------------------
@@ -583,8 +592,20 @@ class PIDGenerator:
             padx=5
         )
 
+        entrada_batch = tk.Entry(
+            fila,
+            width=18
+        )
+
+        entrada_batch.grid(
+            row=0,
+            column=4,
+            padx=5
+        )
+
         # Scanner:
         # MAT -> QTY -> WO -> siguiente línea
+        # El batch es opcional: se llena con clic y Enter.
 
         entrada_mat.bind(
             "<Return>",
@@ -607,11 +628,18 @@ class PIDGenerator:
                 self.finalizar_linea()
         )
 
+        entrada_batch.bind(
+            "<Return>",
+            lambda event:
+                self.finalizar_linea()
+        )
+
         self.lineas.append({
             "frame": fila,
             "mat": entrada_mat,
             "qty": entrada_qty,
-            "wo": entrada_wo
+            "wo": entrada_wo,
+            "batch": entrada_batch
         })
 
         entrada_mat.focus_set()
@@ -753,12 +781,20 @@ class PIDGenerator:
                 .strip()
             )
 
+            batch = (
+                linea["batch"]
+                .get()
+                .strip()
+                .upper()
+            )
+
             # Ignorar línea totalmente vacía
 
             if (
                 not mat
                 and not qty
                 and not wo
+                and not batch
             ):
 
                 continue
@@ -831,7 +867,8 @@ class PIDGenerator:
             materiales.append({
                 "material": mat,
                 "quantity": cantidad,
-                "work_order": wo
+                "work_order": wo,
+                "batch": batch
             })
 
         if not materiales:
@@ -946,15 +983,17 @@ class PIDGenerator:
                         line_no,
                         material,
                         quantity,
-                        work_order
+                        work_order,
+                        batch
                     )
-                    VALUES (?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?)
                 """, (
                     pallet_record_id,
                     numero,
                     item["material"],
                     item["quantity"],
-                    item["work_order"]
+                    item["work_order"],
+                    item["batch"]
                 ))
 
             conexion.commit()
