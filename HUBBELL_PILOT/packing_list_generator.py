@@ -7,7 +7,7 @@ from pathlib import Path
 from database import conectar
 from excel_exporter import (
     generar_excel_final,
-    BatchNoConfigurado,
+    SlocNoConfigurado,
     filas_packing,
     PLANTILLA_PACKING,
     TABLA,
@@ -64,8 +64,8 @@ TEXTOS = {
         "select_folder": "Select destination folder",
         "export_error_title": "Export error",
         "cannot_write": "Cannot write the file. Close it in Excel and try again.",
-        "no_batch": (
-            "No batch is configured for: {destinations}.\n"
+        "no_sloc": (
+            "No SLoc is configured for: {destinations}.\n"
             "An administrator can add it in "
             "Administration > Transfers."
         ),
@@ -123,8 +123,8 @@ TEXTOS = {
         "select_folder": "Selecciona la carpeta de destino",
         "export_error_title": "Error al exportar",
         "cannot_write": "No se puede escribir el archivo. Ciérralo en Excel e inténtalo de nuevo.",
-        "no_batch": (
-            "No hay batch configurado para: {destinations}.\n"
+        "no_sloc": (
+            "No hay SLoc configurado para: {destinations}.\n"
             "Un administrador puede agregarlo en "
             "Administración > Transferencias."
         ),
@@ -798,12 +798,12 @@ class PackingListGenerator:
             )
             return
 
-        except BatchNoConfigurado as error:
+        except SlocNoConfigurado as error:
 
             messagebox.showerror(
                 self.t("export_error_title"),
                 self.t(
-                    "no_batch",
+                    "no_sloc",
                     destinations=", ".join(error.destinos)
                 )
             )

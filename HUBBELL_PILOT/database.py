@@ -16,7 +16,12 @@ DATABASE = CARPETA_PROYECTO / "pallets.db"
 # CONEXIÓN
 # ==================================================
 
+_esquema_actualizado = False
+
+
 def conectar():
+
+    global _esquema_actualizado
 
     conexion = sqlite3.connect(DATABASE)
 
@@ -24,7 +29,98 @@ def conectar():
         "PRAGMA foreign_keys = ON"
     )
 
+    if not _esquema_actualizado:
+        _esquema_actualizado = _actualizar_esquema(conexion)
+
     return conexion
+
+
+def _tabla_existe(conexion, nombre):
+
+    return conexion.execute("""
+        SELECT 1
+        FROM sqlite_master
+        WHERE type = 'table'
+          AND name = ?
+    """, (
+        nombre,
+    )).fetchone() is not None
+
+
+def _actualizar_esquema(conexion):
+
+    """
+    Agrega a bases de datos existentes lo que les falte.
+    Devuelve False si la base aún no tiene sus tablas.
+    """
+
+    if not (
+        _tabla_existe(conexion, "pallet_items")
+        and _tabla_existe(conexion, "destinations")
+    ):
+        return False
+
+    # Batch opcional por material
+    columnas = [
+        fila[1] for fila in
+        conexion.execute("PRAGMA table_info(pallet_items)")
+    ]
+
+    if "batch" not in columnas:
+
+        conexion.execute("""
+            ALTER TABLE pallet_items
+            ADD COLUMN batch TEXT NOT NULL DEFAULT ''
+        """)
+
+    # SLoc de cada destino (hoja TRANSFER)
+    if not _tabla_existe(conexion, "destination_slocs"):
+
+        conexion.execute("""
+            CREATE TABLE destination_slocs (
+
+                destination_id INTEGER PRIMARY KEY,
+
+                sloc TEXT NOT NULL DEFAULT '',
+
+                FOREIGN KEY(destination_id)
+                    REFERENCES destinations(id)
+                    ON DELETE CASCADE
+
+            )
+        """)
+
+        # La versión anterior guardaba DOCK, DOK1... como batch
+        if _tabla_existe(conexion, "destination_transfers"):
+
+            conexion.execute("""
+                INSERT INTO destination_slocs (
+                    destination_id,
+                    sloc
+                )
+                SELECT destination_id, batch
+                FROM destination_transfers
+                WHERE batch <> ''
+            """)
+
+        for codigo, sloc in SLOC_INICIALES:
+
+            conexion.execute("""
+                INSERT OR IGNORE INTO destination_slocs (
+                    destination_id,
+                    sloc
+                )
+                SELECT id, ?
+                FROM destinations
+                WHERE code = ?
+            """, (
+                sloc,
+                codigo
+            ))
+
+    conexion.commit()
+
+    return True
 
 
 # ==================================================
@@ -217,6 +313,8 @@ def crear_base_datos():
 
             work_order TEXT NOT NULL,
 
+            batch TEXT NOT NULL DEFAULT '',
+
             FOREIGN KEY(pallet_record_id)
                 REFERENCES pallets(id)
                 ON DELETE CASCADE,
@@ -375,6 +473,9 @@ def crear_base_datos():
     # ==================================================
 
     conexion.commit()
+
+    _actualizar_esquema(conexion)
+
     conexion.close()
 
 
@@ -577,89 +678,50 @@ def desactivar_material(
 # TRANSFERENCIAS (hoja TRANSFER del packing list)
 # ==================================================
 
-# Valores iniciales. Solo se usan la primera vez; después se
+# SLoc de cada destino. Solo se usan la primera vez; después se
 # administran desde Administración > Transferencias.
-TRANSFERENCIAS_INICIALES = [
+SLOC_INICIALES = [
     ("CENT", "DOCK"),
     ("LEED", "DOK1"),
     ("AIKN", "DOK2"),
     ("TRIN", "DOK3")
 ]
 
-# Valores iguales para todas las líneas de la hoja TRANSFER.
-CLAVES_TRANSFERENCIA = (
-    "transfer_sloc",
-    "transfer_plnt"
-)
+# Valores iguales para todas las líneas, con su valor inicial.
+VALORES_FIJOS_TRANSFERENCIA = {
+    "transfer_plnt": "",
+    "transfer_sloc_transfer": "SHIP"
+}
+
+CLAVES_TRANSFERENCIA = tuple(VALORES_FIJOS_TRANSFERENCIA)
 
 
-def _asegurar_transferencias(conexion):
+def obtener_valor_transferencia(clave):
 
-    """Crea la tabla si falta (bases de datos ya existentes)."""
+    valor = obtener_configuracion(clave)
 
-    existe = conexion.execute("""
-        SELECT 1
-        FROM sqlite_master
-        WHERE type = 'table'
-          AND name = 'destination_transfers'
-    """).fetchone()
+    if valor is None:
+        return VALORES_FIJOS_TRANSFERENCIA[clave]
 
-    if existe is not None:
-        return
-
-    conexion.execute("""
-        CREATE TABLE IF NOT EXISTS destination_transfers (
-
-            destination_id INTEGER PRIMARY KEY,
-
-            sloc_transfer TEXT NOT NULL DEFAULT '',
-
-            batch TEXT NOT NULL DEFAULT '',
-
-            FOREIGN KEY(destination_id)
-                REFERENCES destinations(id)
-                ON DELETE CASCADE
-
-        )
-    """)
-
-    for codigo, batch in TRANSFERENCIAS_INICIALES:
-
-        conexion.execute("""
-            INSERT OR IGNORE INTO destination_transfers (
-                destination_id,
-                batch
-            )
-            SELECT id, ?
-            FROM destinations
-            WHERE code = ?
-        """, (
-            batch,
-            codigo
-        ))
-
-    conexion.commit()
+    return valor
 
 
 def obtener_transferencias():
 
-    """Lista de (destino, sloc_transfer, batch, activo)."""
+    """Lista de (destino, sloc, activo)."""
 
     conexion = conectar()
 
     try:
 
-        _asegurar_transferencias(conexion)
-
         return conexion.execute("""
             SELECT
                 d.code,
-                COALESCE(t.sloc_transfer, ''),
-                COALESCE(t.batch, ''),
+                COALESCE(s.sloc, ''),
                 d.active
             FROM destinations d
-            LEFT JOIN destination_transfers t
-                ON t.destination_id = d.id
+            LEFT JOIN destination_slocs s
+                ON s.destination_id = d.id
             ORDER BY d.code
         """).fetchall()
 
@@ -670,27 +732,23 @@ def obtener_transferencias():
 
 def guardar_transferencia(
     codigo,
-    sloc_transfer,
-    batch
+    sloc
 ):
 
-    """Agrega el destino si no existe, o actualiza sus valores."""
+    """Agrega el destino si no existe, o actualiza su SLoc."""
 
     codigo = str(codigo).strip().upper()
-    sloc_transfer = str(sloc_transfer).strip().upper()
-    batch = str(batch).strip().upper()
+    sloc = str(sloc).strip().upper()
 
-    if not codigo or not batch:
+    if not codigo or not sloc:
 
         raise ValueError(
-            "Destination and batch are required."
+            "Destination and SLoc are required."
         )
 
     conexion = conectar()
 
     try:
-
-        _asegurar_transferencias(conexion)
 
         conexion.execute("""
             INSERT OR IGNORE INTO destinations (
@@ -702,17 +760,15 @@ def guardar_transferencia(
         ))
 
         conexion.execute("""
-            INSERT OR REPLACE INTO destination_transfers (
+            INSERT OR REPLACE INTO destination_slocs (
                 destination_id,
-                sloc_transfer,
-                batch
+                sloc
             )
-            SELECT id, ?, ?
+            SELECT id, ?
             FROM destinations
             WHERE code = ?
         """, (
-            sloc_transfer,
-            batch,
+            sloc,
             codigo
         ))
 

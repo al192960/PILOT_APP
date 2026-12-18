@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 from rutas import CARPETA_APP
 from database import (
     conectar,
-    obtener_configuracion,
+    obtener_valor_transferencia,
     obtener_transferencias,
     CLAVES_TRANSFERENCIA
 )
@@ -80,7 +80,8 @@ CONSULTA_ESCANEOS = """
         i.material,
         i.quantity,
         i.work_order,
-        p.qr_data
+        p.qr_data,
+        i.batch
     FROM pallets p
     JOIN users u
         ON u.id = p.user_id
@@ -103,6 +104,7 @@ CAMPOS = [
     "quantity",
     "work_order",
     "qr_data",
+    "batch",
 ]
 
 
@@ -268,8 +270,9 @@ BORDE = Border(
     bottom=Side(style="thin", color="BFBFBF"),
 )
 
-# "Ma.", "OK" y el primer Batch (origen) se dejan vacíos para
-# llenarse a mano; el segundo Batch es el del destino.
+# "Ma." y "OK" se dejan vacíos para llenarse a mano.
+# SLoc depende del destino; Plnt y SLoc Transfer son fijos.
+# Los dos Batch llevan el batch del material (opcional).
 COLUMNAS_TRANSFER = [
     ("Line", 8),
     ("Material", 22),
@@ -284,43 +287,43 @@ COLUMNAS_TRANSFER = [
 ]
 
 
-class BatchNoConfigurado(ValueError):
+class SlocNoConfigurado(ValueError):
 
-    """Hay tarimas con destinos que no tienen batch asignado."""
+    """Hay tarimas con destinos que no tienen SLoc asignado."""
 
     def __init__(self, destinos):
 
         self.destinos = sorted(destinos)
 
         super().__init__(
-            "No batch configured for: " + ", ".join(self.destinos)
+            "No SLoc configured for: " + ", ".join(self.destinos)
         )
 
 
 def agregar_hoja_transfer(wb, registros):
 
-    """Una fila por material; el batch depende del destino."""
+    """Una fila por material; el SLoc depende del destino."""
 
     filas = [
         f for f in _a_diccionarios(registros)
         if f["material"] is not None
     ]
 
-    destinos = {
-        codigo: (sloc, batch)
-        for codigo, sloc, batch, _ in obtener_transferencias()
+    slocs = {
+        codigo: sloc
+        for codigo, sloc, _ in obtener_transferencias()
     }
 
-    sin_batch = {
+    sin_sloc = {
         f["destination"] for f in filas
-        if not destinos.get(f["destination"], ("", ""))[1]
+        if not slocs.get(f["destination"])
     }
 
-    if sin_batch:
-        raise BatchNoConfigurado(sin_batch)
+    if sin_sloc:
+        raise SlocNoConfigurado(sin_sloc)
 
-    sloc, plnt = (
-        obtener_configuracion(clave) or ""
+    plnt, sloc_transfer = (
+        obtener_valor_transferencia(clave)
         for clave in CLAVES_TRANSFERENCIA
     )
 
@@ -330,7 +333,7 @@ def agregar_hoja_transfer(wb, registros):
 
     for numero, fila in enumerate(filas, start=1):
 
-        sloc_transfer, batch = destinos[fila["destination"]]
+        batch = fila["batch"] or ""
 
         hoja.append([
             numero,
@@ -338,10 +341,10 @@ def agregar_hoja_transfer(wb, registros):
             "",
             "",
             fila["quantity"],
-            sloc,
+            slocs[fila["destination"]],
             plnt,
             sloc_transfer,
-            "",
+            batch,
             batch,
         ])
 
